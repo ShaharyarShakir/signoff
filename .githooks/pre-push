@@ -1,0 +1,9 @@
+#!/bin/sh
+# Reject any push that updates main, whatever the local branch is called.
+# Git sends one line per ref: <local ref> <local sha> <remote ref> <remote sha>
+while read -r _ _ remote_ref _; do
+  if [ "$remote_ref" = "refs/heads/main" ]; then
+    echo "Pushes to main are not allowed. Open a PR." >&2
+    exit 1
+  fi
+done

@@ -2,7 +2,7 @@
 
 ## Current step
 
-Step 0 (split the spec): done, PR open for review. Next: step 1 in a fresh session, after the owner merges.
+Step 1 (flake, both folders, health endpoint, blank page): done, PR open for review. Next: step 2 in a fresh session, after the owner merges.
 
 ## Decisions
 
@@ -11,8 +11,15 @@ Step 0 (split the spec): done, PR open for review. Next: step 1 in a fresh sessi
 - Nix section lives in `docs/steps.md` (step 1 needs it). Layout lives in `AGENTS.md`, backend and frontend contents in each folder's `CLAUDE.md`.
 - "Done" section lives in `docs/deploy.md`. Stretch (step 8) lives in `docs/steps.md`.
 - Commits carry no AI attribution trailer, as the rules require.
+- Step 1: Python 3.14, because every heavy library planned for later steps ships wheels for it.
+- Step 1: routes are defined in code (`frontend/src/router.tsx`), not generated from files. There are only a few screens.
+- Step 1: LangGraph and the other later libraries are added in the step that first uses them.
+- Step 1: `nix develop` sets `core.hooksPath` to `.githooks`, so the hooks are active after the first `nix develop` in a clone.
 
 ## Open questions
+
+- `nixos-unstable` has pnpm 12.9.0, but the latest release is 12.30.1. `uv` is current (0.14.0). Add an overlay for pnpm, or wait for nixpkgs?
+- GitHub branch protection for `main` (require a PR) is for the owner to turn on.
 
 - The worktree rule says `../countersign-step-N`, but the repo is `signoff`. Kept as written. Rename to `../signoff-step-N`?
 - The first commit already exists and is not empty (it adds `README.md`). Accepted as is.
