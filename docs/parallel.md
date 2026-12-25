@@ -26,13 +26,13 @@ If a builder finds that the contract is wrong, both builders stop. The fix is a 
 
 ## Worktrees
 
-- Claude Code creates builder worktrees in `.claude/worktrees/`, from the latest `origin/main`. This replaces the `../countersign-step-N` rule for builders only.
+- Claude Code creates builder worktrees in `.claude/worktrees/`, from the latest `origin/main`. This replaces the Worktrunk rule in `AGENTS.md` for builders only, so the `.env` hooks do not run there. Never create a `.env` in a builder worktree.
 - A new worktree has no installed packages and no `.env`. Install inside `nix develop`. For tests that need the database, use `--env-file` with the path of the owner's `backend/.env`.
 - Builders share one development database and the same ports. Only one of them at a time may write to that database or run the servers.
 
 ## Shared files
 
-Owned by one builder at a time: `backend/pyproject.toml`, `backend/uv.lock`, `frontend/package.json`, `frontend/pnpm-lock.yaml`, `flake.nix`, `flake.lock`, `backend/app/schema.sql`, `.env.example` files, and `.claude/`. The other builder asks the main session for a change.
+Owned by one builder at a time: `backend/pyproject.toml`, `backend/uv.lock`, `frontend/package.json`, `frontend/pnpm-lock.yaml`, `flake.nix`, `flake.lock`, `backend/app/models.py`, `backend/migrations/`, `backend/app/schemas.py`, `frontend/src/types.ts`, `.config/wt.toml`, `.env.example` files, and `.claude/`. The other builder asks the main session for a change.
 
 ## PR description
 

@@ -55,6 +55,7 @@ The refund approval changes order 1001, so the next run fails until the orders a
 ## Database changes
 
 - Take the development branch's connection string from `DATABASE_URL` in the local `backend/.env`. Load it with `--env-file`, without opening the file.
+- Schema changes are Alembic migrations (commands in `backend/CLAUDE.md`). They never run automatically on a deploy.
 - Before a live migration, show the owner the plan: the SQL, its effect on existing data, the result on the development branch, how to undo it, and the command to run. The owner runs it.
 
 ## Done

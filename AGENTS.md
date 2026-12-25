@@ -14,6 +14,7 @@ Goal: a deployed v1 in one week that the owner can explain line by line.
 | Backend | Python, `uv`, FastAPI, LangGraph |
 | Frontend | React, TypeScript, Vite, TanStack Router and Query, Tailwind, `pnpm` |
 | Database | Neon Postgres with `pgvector` |
+| Tables and migrations | SQLAlchemy 2.0 (ORM) and Alembic, for our own tables only |
 | Document parsing | Docling: PDF and DOCX to Markdown. Ingestion only |
 | Chunking and retrieval | LlamaIndex with the `pgvector` store, hybrid (vector plus full-text) |
 | Agent | LangGraph only. Do not use LlamaIndex agents or workflows |
@@ -26,7 +27,7 @@ Goal: a deployed v1 in one week that the owner can explain line by line.
 
 ```
 flake.nix  flake.lock  .envrc  CLAUDE.md  README.md
-backend/   pyproject.toml  uv.lock  app/  tests/  evals/  docs_seed/
+backend/   pyproject.toml  uv.lock  alembic.ini  app/  migrations/  tests/  evals/  docs_seed/
 frontend/  package.json  pnpm-lock.yaml  src/
 ```
 
@@ -53,7 +54,8 @@ Read `docs/parallel.md` before starting a builder.
 
 - Do one step at a time, except for steps marked parallel in `docs/steps.md`. Run its check, show the output, then stop for review.
 - Ask when something is unclear. Propose a plan before any big change.
-- One git worktree, branch and PR per step: `git worktree add ../countersign-step-N -b step-N-short-name origin/main`.
+- One git worktree, branch and PR per step, made with Worktrunk: `git fetch`, then `wt switch --create step-N-short-name --base origin/main --no-cd`.
+- Remove worktrees with `wt remove <branch>`, never with `git worktree remove` or `--no-hooks`. Git deletes ignored files such as `.env` without a warning. The hook in `.config/wt.toml` stops that.
 - No agent may commit on `main`, push to `main` or merge a PR. The owner merges. After a merge, update `main` and remove that worktree.
 - Step 1 adds hooks that reject commits on `main` and pushes to it, and deny rules in `.claude/settings.json` for `gh pr merge`. The owner turns on GitHub branch protection for `main` (require a PR).
 - No AI attribution in commits or PRs: no `Co-Authored-By` trailer, no "Generated with" line. Put `{"attribution": {"commit": "", "pr": ""}}` in `.claude/settings.json` and check it against the current Claude Code docs.

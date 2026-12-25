@@ -1,0 +1,20 @@
+# Worktrunk settings for this repo. Worktree paths come from your own user config.
+
+# New worktrees get a copy of the main checkout's .env files.
+pre-start = '''
+for file in backend/.env frontend/.env; do
+  if [ -f {{ primary_worktree_path }}/"$file" ]; then
+    cp {{ primary_worktree_path }}/"$file" "$file"
+  fi
+done
+'''
+
+# Git deletes ignored files with the worktree. Stop if that would lose a .env.
+pre-remove = '''
+for file in backend/.env frontend/.env; do
+  if [ -f "$file" ] && ! cmp -s "$file" {{ primary_worktree_path }}/"$file"; then
+    echo "$file is not saved in the main checkout. Copy it there first." >&2
+    exit 1
+  fi
+done
+'''

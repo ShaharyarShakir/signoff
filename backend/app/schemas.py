@@ -1,0 +1,95 @@
+"""The API contract. frontend/src/types.ts mirrors it: change both together.
+
+POST /chat                           ChatRequest      -> event stream
+POST /refund-requests/{id}/decision  DecisionRequest  -> event stream
+
+Session: the browser makes a random session_id once per page load and sends it
+in every body. It is also the LangGraph thread_id. Whoever knows it owns the
+session, so never put it in a prompt, a log or an error message.
+
+Stream (server-sent events): each event is "data: <json>\\n\\n".
+- /chat sends token events, sources at most once, and refund_request when the
+  agent asks for a refund.
+- A decision sends refund_request with the new status, then the agent's reply
+  as token events.
+- The last event is always one done or one error. A chat that pauses for
+  approval ends with done.
+
+Errors before the stream starts are normal HTTP errors:
+- 404: no such refund request in this session. The reply is the same when it
+  belongs to another session.
+- 409: /chat was called while a refund request is still pending.
+- 422: invalid body.
+- 429: rate limit.
+
+Decisions:
+- Approving checks the refund rules again, in the transaction that updates the
+  order. Two sessions can ask for the same order: if it no longer qualifies,
+  the request becomes rejected and the agent's reply says why.
+- A second decision never changes the status or refunds again. It sends
+  refund_request with the existing status. If the first stream broke off and
+  the graph is still paused, it resumes with the saved decision and streams
+  the reply. Then it sends done.
+"""
+
+from typing import Annotated, Literal
+
+from pydantic import UUID4, BaseModel, Field, TypeAdapter
+
+
+class ChatRequest(BaseModel):
+    session_id: UUID4
+    message: str = Field(min_length=1, max_length=2000)
+
+
+class DecisionRequest(BaseModel):
+    session_id: UUID4
+    decision: Literal["approve", "reject"]
+
+
+class Source(BaseModel):
+    file_name: str
+    heading: str
+    text: str
+
+
+class RefundRequestOut(BaseModel):
+    """What the staff view shows. It leaves out session_id on purpose."""
+
+    id: UUID4
+    order_id: int
+    item: str
+    total_cents: int
+    reason: str
+    status: Literal["pending", "approved", "rejected"]
+
+
+class TokenEvent(BaseModel):
+    type: Literal["token"] = "token"
+    text: str
+
+
+class SourcesEvent(BaseModel):
+    type: Literal["sources"] = "sources"
+    sources: list[Source]
+
+
+class RefundRequestEvent(BaseModel):
+    type: Literal["refund_request"] = "refund_request"
+    refund_request: RefundRequestOut
+
+
+class DoneEvent(BaseModel):
+    type: Literal["done"] = "done"
+
+
+class ErrorEvent(BaseModel):
+    type: Literal["error"] = "error"
+    message: str
+
+
+StreamEvent = Annotated[
+    TokenEvent | SourcesEvent | RefundRequestEvent | DoneEvent | ErrorEvent,
+    Field(discriminator="type"),
+]
+stream_event_adapter: TypeAdapter[StreamEvent] = TypeAdapter(StreamEvent)

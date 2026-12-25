@@ -3,7 +3,9 @@
 Python, `uv`, FastAPI, LangGraph. Agent logic is LangGraph only.
 
 - `app/`: FastAPI app and agent graph.
-- `tests/`: tests.
+- `app/models.py`: our tables. `migrations/`: Alembic migrations for them.
+- `app/schemas.py`: the API contract, with the stream and error rules.
+- `tests/`: tests. Tests of our tables start their own temporary Postgres. Only the search tests use `DATABASE_URL`.
 - `evals/`: eval script, run with `uv run python -m evals.run` (step 6).
 - `docs_seed/`: source PDF and DOCX files. Facts in `docs/shop-facts.md`.
 - Commit `uv.lock`.
@@ -16,6 +18,8 @@ Run in `backend/`, inside `nix develop`.
 - `uv sync`: install dependencies.
 - `uv run uvicorn app.main:app --reload`: API on http://localhost:8000.
 - `uv run pytest`: tests.
-- `uv run --env-file .env python -m app.seed`: create the schema and reset the demo orders. Deletes all orders first.
+- `uv run --env-file .env alembic upgrade head`: create or update our tables. Add `--sql` to print the SQL instead. `alembic downgrade -1` undoes one migration.
+- `uv run --env-file .env alembic revision --autogenerate -m "what changed"`: write a migration after changing `app/models.py`. Read it before running it: Alembic misses CHECK constraints and sees a rename as a drop and an add.
+- `uv run --env-file .env python -m app.seed`: reset the demo orders. Run the migrations first. Deletes all orders and refund requests.
 - `uv run --env-file .env --group ingest python -m app.ingest`: replace the document chunks. Laptop only.
 - The health endpoint works without a `.env`. Search, seeding and ingestion need `DATABASE_URL`: copy `.env.example` to `.env` and add `--env-file .env` after `uv run`. Without it, the retrieval tests are skipped.

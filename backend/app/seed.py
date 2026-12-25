@@ -1,10 +1,13 @@
-"""Create the schema and reset the demo orders: uv run python -m app.seed"""
+"""Reset the demo orders. Create the tables first: uv run alembic upgrade head
 
-from pathlib import Path
+uv run python -m app.seed
+"""
 
-import psycopg
+from sqlalchemy import delete, func
+from sqlalchemy.orm import Session
 
-from app.config import database_url
+from app.db import engine
+from app.models import Order, RefundRequest
 
 # id, email, item, total in cents, sale item, status, delivered N days ago
 ORDERS = [
@@ -17,20 +20,25 @@ ORDERS = [
 
 
 def seed() -> None:
-    schema = Path(__file__).with_name("schema.sql").read_text()
     # One transaction: if anything fails, the old orders stay.
-    with psycopg.connect(database_url()) as conn:
-        conn.execute(schema)
-        conn.execute("DELETE FROM orders")
-        with conn.cursor() as cur:
-            # current_date - NULL is NULL, so undelivered orders get no date.
-            cur.executemany(
-                """
-                INSERT INTO orders
-                    (id, email, item, total_cents, is_sale_item, status, delivered_on)
-                VALUES (%s, %s, %s, %s, %s, %s, current_date - %s::integer)
-                """,
-                ORDERS,
+    with Session(engine()) as session, session.begin():
+        # Refund requests point at orders, so they go first.
+        session.execute(delete(RefundRequest))
+        session.execute(delete(Order))
+        for id_, email, item, total_cents, is_sale_item, status, days_ago in ORDERS:
+            session.add(
+                Order(
+                    id=id_,
+                    email=email,
+                    item=item,
+                    total_cents=total_cents,
+                    is_sale_item=is_sale_item,
+                    status=status,
+                    # The database's date, not the laptop's.
+                    delivered_on=None
+                    if days_ago is None
+                    else func.current_date() - days_ago,
+                )
             )
 
 
