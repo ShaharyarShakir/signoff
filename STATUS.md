@@ -11,6 +11,7 @@ Step 1 (flake, both folders, health endpoint, blank page): done, PR open for rev
 - Nix section lives in `docs/steps.md` (step 1 needs it). Layout lives in `AGENTS.md`, backend and frontend contents in each folder's `CLAUDE.md`.
 - "Done" section lives in `docs/deploy.md`. Stretch (step 8) lives in `docs/steps.md`.
 - Commits carry no AI attribution trailer, as the rules require.
+- Parallel work: the advisor has no shell. Bash would let it change files, and Claude Code ignores a subagent's permission mode when the main session bypasses permissions.
 - Step 1: Python 3.14, because every heavy library planned for later steps ships wheels for it.
 - Step 1: routes are defined in code (`frontend/src/router.tsx`), not generated from files. There are only a few screens.
 - Step 1: LangGraph and the other later libraries are added in the step that first uses them.

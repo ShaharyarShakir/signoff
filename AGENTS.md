@@ -36,12 +36,25 @@ frontend/  package.json  pnpm-lock.yaml  src/
 - `uv run python -m evals.run`: prints the eval score table (step 6).
 - Folder commands: `backend/CLAUDE.md`, `frontend/CLAUDE.md`.
 
+## Parallel work
+
+Read `docs/parallel.md` before starting a builder.
+
+- The main session runs on Sonnet and coordinates. `advisor` plans and reviews, `builder` implements.
+- Ask the advisor before splitting work, for design decisions, when stuck for two attempts, and to review each branch before its PR.
+- At most 2 builders at once, only on tasks that don't depend on each other or edit the same files.
+- Before parallel work, the owner merges a small PR that fixes the API shapes and database schema.
+- One builder at a time owns lockfiles, migrations and shared config.
+- Builders branch from the latest `origin/main`. Only the main session updates `STATUS.md`.
+- After the owner merges a PR, update the other open branch from `main` and rerun its tests.
+- Each PR says what changed, how it was tested and what the owner should understand about it.
+
 ## Rules for the coding agent
 
-- Do one step at a time. Run its check, show the output, then stop for review.
+- Do one step at a time, except for steps marked parallel in `docs/steps.md`. Run its check, show the output, then stop for review.
 - Ask when something is unclear. Propose a plan before any big change.
 - One git worktree, branch and PR per step: `git worktree add ../countersign-step-N -b step-N-short-name origin/main`.
-- Never commit on `main`, push to `main` or merge a PR. The owner merges. After a merge, update `main` and remove that worktree.
+- No agent may commit on `main`, push to `main` or merge a PR. The owner merges. After a merge, update `main` and remove that worktree.
 - Step 1 adds hooks that reject commits on `main` and pushes to it, and deny rules in `.claude/settings.json` for `gh pr merge`. The owner turns on GitHub branch protection for `main` (require a PR).
 - No AI attribution in commits or PRs: no `Co-Authored-By` trailer, no "Generated with" line. Put `{"attribution": {"commit": "", "pr": ""}}` in `.claude/settings.json` and check it against the current Claude Code docs.
 - Never commit secrets. Keep `.env.example` current.
@@ -49,7 +62,7 @@ frontend/  package.json  pnpm-lock.yaml  src/
 - Do not add features that are not in this spec.
 - Refer to `docs/` files by plain path. Do not `@` import them, because imports load at startup.
 - Each step in `docs/steps.md` names the docs it needs. Read only those.
-- Start of each session: read `STATUS.md`. After each step, update `STATUS.md` in the same PR. Start a fresh session for the next step.
+- Start of each session: read `STATUS.md`. After each step, update `STATUS.md` in the same PR (parallel steps: see `docs/parallel.md`). Start a fresh session for the next step.
 - The repo's first commit (empty) is made by the owner. Step 0 is done in its own worktree and PR. Its check: every requirement is in exactly one file.
 
 ## Index of `docs/`
@@ -57,6 +70,7 @@ frontend/  package.json  pnpm-lock.yaml  src/
 | File | Content |
 |---|---|
 | `docs/steps.md` | Step 0, steps 1 to 7 with checks, stretch step 8, Nix setup |
+| `docs/parallel.md` | Roles, flow, worktrees and shared files when two builders work at once |
 | `docs/behaviour.md` | What the agent does: answers, tools, refund rules, approval, limits |
 | `docs/retrieval.md` | Documents, ingestion pipeline, Docling and memory limits |
 | `docs/shop-facts.md` | Seed facts and seed orders |
