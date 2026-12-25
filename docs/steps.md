@@ -14,7 +14,7 @@ Turn the spec into small files, so a session loads only what it needs. Change no
 | 4 | Order lookup and refund with approval | Tests cover every refund rule, wrong email and double approval | `docs/behaviour.md`, `docs/shop-facts.md` |
 | 5 | Frontend: chat, sources, approval panel | Full refund flow works in the browser | `docs/behaviour.md` |
 | 6 | Eval script and Langfuse | `uv run python -m evals.run` prints the score table | `docs/evals.md`, `docs/shop-facts.md` |
-| 7 | Deploy and README | Live URL passes the refund flow. README has setup, diagram and real scores | `docs/deploy.md`, `docs/evals.md` |
+| 7 | Switch embeddings to Cloudflare Workers AI, ingest again, measure memory. Deploy and README | Live URL passes the refund flow. README has setup, diagram and real scores | `docs/deploy.md`, `docs/evals.md` |
 
 ### Which steps can run in parallel
 
