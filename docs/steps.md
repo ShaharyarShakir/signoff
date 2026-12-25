@@ -1,0 +1,28 @@
+# Steps
+
+## Step 0: split the spec
+
+Turn the spec into small files, so a session loads only what it needs. Change no requirement while moving it. Check: every requirement is in exactly one file. Docs needed: none.
+
+## Steps 1 to 7
+
+| Step | Build | Check | Docs needed |
+|---|---|---|---|
+| 1 | Flake, both folders, health endpoint, blank page | `nix develop` works and the page shows the API is up | Nix section below |
+| 2 | Schema, seed data, Docling and LlamaIndex ingestion | A query returns the right chunk. Peak memory is reported | `docs/retrieval.md`, `docs/shop-facts.md` |
+| 3 | Chat with streaming and cited answers | Returns question answers with a source | `docs/behaviour.md`, `docs/retrieval.md` |
+| 4 | Order lookup and refund with approval | Tests cover every refund rule, wrong email and double approval | `docs/behaviour.md`, `docs/shop-facts.md` |
+| 5 | Frontend: chat, sources, approval panel | Full refund flow works in the browser | `docs/behaviour.md` |
+| 6 | Eval script and Langfuse | `uv run python -m evals.run` prints the score table | `docs/evals.md`, `docs/shop-facts.md` |
+| 7 | Deploy and README | Live URL passes the refund flow. README has setup, diagram and real scores | `docs/deploy.md`, `docs/evals.md` |
+
+## Stretch: MCP (only after step 7)
+
+Step 8: a small MCP server exposing `search_docs` and `lookup_order`, both read-only, with the same access checks. No refund tool. Check: Claude CLI can call both. Docs needed: `docs/behaviour.md`.
+
+## Nix
+
+- `nix develop` provides Python, `uv`, Node LTS, `pnpm` and `psql`.
+- Set `UV_PYTHON_DOWNLOADS=never` and `UV_PYTHON` to the Nix Python.
+- Put `stdenv.cc.cc.lib` (and `zlib` if needed) in `LD_LIBRARY_PATH`, so prebuilt Python wheels load on NixOS.
+- Print `uv --version` and `pnpm --version`. If `nixos-unstable` lags the latest release, say so and ask before adding an overlay.
