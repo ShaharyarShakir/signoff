@@ -44,13 +44,24 @@ frontend/  package.json  pnpm-lock.yaml  src/
 - Never commit on `main`, push to `main` or merge a PR. The owner merges. After a merge, update `main` and remove that worktree.
 - Step 1 adds hooks that reject commits on `main` and pushes to it, and deny rules in `.claude/settings.json` for `gh pr merge`. The owner turns on GitHub branch protection for `main` (require a PR).
 - No AI attribution in commits or PRs: no `Co-Authored-By` trailer, no "Generated with" line. Put `{"attribution": {"commit": "", "pr": ""}}` in `.claude/settings.json` and check it against the current Claude Code docs.
-- Never commit secrets. Keep `.env.example` current.
+- Never print, copy or commit secrets. Keep `.env.example` current.
 - Use the latest stable version of every library. Read its current docs before using it, and commit lockfiles.
 - Do not add features that are not in this spec.
 - Refer to `docs/` files by plain path. Do not `@` import them, because imports load at startup.
 - Each step in `docs/steps.md` names the docs it needs. Read only those.
 - Start of each session: read `STATUS.md`. After each step, update `STATUS.md` in the same PR. Start a fresh session for the next step.
 - The repo's first commit (empty) is made by the owner. Step 0 is done in its own worktree and PR. Its check: every requirement is in exactly one file.
+
+## Deployment rules
+
+Read `docs/deploy.md` before any deploy work.
+
+- Netlify and Render auto-deploy from `main`.
+- When the owner says a PR is merged, check the deploys, test the live site, and report what passed and failed, with evidence.
+- Fix a broken deploy in a new worktree and PR. Never patch the live service.
+- Reading status and logs is fine. Ask before you create, change or delete any resource, trigger a deploy, or change an environment variable.
+- Do not read secret values through an MCP server. List the variable names you need, and the owner enters the values in the dashboards.
+- The live database is read-only for you. Schema changes and test writes go to a Neon development branch first.
 
 ## Index of `docs/`
 
@@ -61,4 +72,4 @@ frontend/  package.json  pnpm-lock.yaml  src/
 | `docs/retrieval.md` | Documents, ingestion pipeline, Docling and memory limits |
 | `docs/shop-facts.md` | Seed facts and seed orders |
 | `docs/evals.md` | The 30 eval cases and what to report |
-| `docs/deploy.md` | Definition of done: live URL, repo, results, what the owner can explain |
+| `docs/deploy.md` | MCP setup, checks after a merge, live tests, database changes. Definition of done: live URL, repo, results, what the owner can explain |
