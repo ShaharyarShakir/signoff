@@ -158,6 +158,20 @@ wheels = [
 ]
 
 [[package]]
+name = "alembic"
+version = "1.20.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "mako" },
+    { name = "sqlalchemy" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/93/1c/00909e0fbebad2121d916fdcab044cae988146680e9ee4387ba25fef8747/alembic-1.20.1.tar.gz", hash = "sha256:83490def1f723413db5096591f7609ac52544805be93849170088ed04f5a2e0b", size = 2103576, upload-time = "2026-10-22T03:24:35.93Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/11/3c/8740f5b4e1bd57333e4f84265b9b6363da4f7cf70f5622dd1e2fde7a0bd5/alembic-1.20.1-py3-none-any.whl", hash = "sha256:9970712cfb81ea26c8658d378aaa5b8f6ff9146e5bb111d70497c164016cf598", size = 270355, upload-time = "2026-10-22T03:24:37.667Z" },
+]
+
+[[package]]
 name = "annotated-doc"
 version = "0.0.7"
 source = { registry = "https://pypi.org/simple" }
@@ -1293,6 +1307,18 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/25/b5/6dc6b0ae99a9af606591777c268161f596fca8b8798cc98b9d1edfd738bc/mail_parser-4.17.0.tar.gz", hash = "sha256:e7bdd29d2103301c5d4231fd4dc61ebb0c46876d9c6674cb813e72632a3e5bd0", size = 3208909, upload-time = "2026-12-23T21:38:54.592Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/01/9b/086e2830e61042a1648d86d4f28bfe0447f7e801d949773d66c4e0282da5/mail_parser-4.17.0-py3-none-any.whl", hash = "sha256:0986fcbe9fcbcd9be46a6f6010d27ad7ea480059871cc04ab5b95b2c8cddf29e", size = 126564, upload-time = "2026-12-23T21:38:53.211Z" },
+]
+
+[[package]]
+name = "mako"
+version = "1.4.3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "markupsafe" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/5a/09/e07c4b5579a79f4b16f8d4f29f6c54514ac787c4ad506b8c4f28a0e6b0bf/mako-1.4.3.tar.gz", hash = "sha256:cd6537fe88d5fec315c55c2f8529bc4ce7a9a352ad7db3eeaa6a66e2dd4ec37a", size = 412799, upload-time = "2026-09-22T20:54:31.509Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6d/a0/053d6af3e8f871e0073b4a36732d9e65be77a72e5434c31b94f6af78a6bb/mako-1.4.3-py3-none-any.whl", hash = "sha256:723296007c870bfd6b3f0c3230dba7198096e5269297ebf5e4eff9e7ffa39d4f", size = 80164, upload-time = "2026-09-22T20:54:33.128Z" },
 ]
 
 [[package]]
@@ -2873,11 +2899,13 @@ dependencies = [
     { name = "llama-index-core" },
     { name = "llama-index-vector-stores-postgres" },
     { name = "psycopg", extra = ["binary"] },
+    { name = "sqlalchemy" },
     { name = "uvicorn" },
 ]
 
 [package.dev-dependencies]
 dev = [
+    { name = "alembic" },
     { name = "httpx2" },
     { name = "pytest" },
 ]
@@ -2896,11 +2924,13 @@ requires-dist = [
     { name = "llama-index-core", specifier = ">=0.14.26" },
     { name = "llama-index-vector-stores-postgres", specifier = ">=0.10.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.11" },
+    { name = "sqlalchemy", specifier = ">=2.0.59,<2.1" },
     { name = "uvicorn", specifier = ">=0.58.0" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "alembic", specifier = ">=1.20.1" },
     { name = "httpx2", specifier = ">=2.18.2" },
     { name = "pytest", specifier = ">=9.2.0" },
 ]
