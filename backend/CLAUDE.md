@@ -5,7 +5,7 @@ Python, `uv`, FastAPI, LangGraph. Agent logic is LangGraph only.
 - `app/`: FastAPI app and agent graph.
 - `app/models.py`: our tables. `migrations/`: Alembic migrations for them.
 - `app/schemas.py`: the API contract, with the stream and error rules.
-- `tests/`: tests. Database tests start their own temporary Postgres and never use `DATABASE_URL`.
+- `tests/`: tests. Tests of our tables start their own temporary Postgres. Only the search tests use `DATABASE_URL`.
 - `evals/`: eval script, run with `uv run python -m evals.run` (step 6).
 - `docs_seed/`: source PDF and DOCX files. Facts in `docs/shop-facts.md`.
 - Commit `uv.lock`.

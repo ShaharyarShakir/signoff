@@ -1,7 +1,13 @@
 # Worktrunk settings for this repo. Worktree paths come from your own user config.
 
-# New worktrees get the main checkout's .env files (listed in .worktreeinclude).
-pre-start = "wt step copy-ignored"
+# New worktrees get a copy of the main checkout's .env files.
+pre-start = '''
+for file in backend/.env frontend/.env; do
+  if [ -f {{ primary_worktree_path }}/"$file" ]; then
+    cp {{ primary_worktree_path }}/"$file" "$file"
+  fi
+done
+'''
 
 # Git deletes ignored files with the worktree. Stop if that would lose a .env.
 pre-remove = '''
