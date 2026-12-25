@@ -1,0 +1,64 @@
+# signoff: support agent
+
+Name: `signoff`.
+
+A demo support agent for a **fictional** online shop. It answers from the shop's documents with sources, looks up orders, and issues (fake) refunds only after a human approves.
+
+Goal: a deployed v1 in one week that the owner can explain line by line.
+
+## Stack
+
+| Part | Choice |
+|---|---|
+| Dev environment | Nix flake (NixOS host), `nixos-unstable` |
+| Backend | Python, `uv`, FastAPI, LangGraph |
+| Frontend | React, TypeScript, Vite, TanStack Router and Query, Tailwind, `pnpm` |
+| Database | Neon Postgres with `pgvector` |
+| Document parsing | Docling: PDF and DOCX to Markdown. Ingestion only |
+| Chunking and retrieval | LlamaIndex with the `pgvector` store, hybrid (vector plus full-text) |
+| Agent | LangGraph only. Do not use LlamaIndex agents or workflows |
+| Embeddings | `fastembed` with `BAAI/bge-small-en-v1.5` (local, 384 dimensions) |
+| Chat model | OpenRouter or Groq, set by env var. Must support tool calling |
+| Tracing | Langfuse (the app must still run without it) |
+| Deploy | Frontend on Netlify, backend on Render |
+
+## Layout
+
+```
+flake.nix  flake.lock  .envrc  CLAUDE.md  README.md
+backend/   pyproject.toml  uv.lock  app/  tests/  evals/  docs_seed/
+frontend/  package.json  pnpm-lock.yaml  src/
+```
+
+## Commands
+
+- `nix develop`: dev shell (step 1).
+- `uv run python -m evals.run`: prints the eval score table (step 6).
+- Folder commands: `backend/CLAUDE.md`, `frontend/CLAUDE.md`.
+
+## Rules for the coding agent
+
+- Do one step at a time. Run its check, show the output, then stop for review.
+- Ask when something is unclear. Propose a plan before any big change.
+- One git worktree, branch and PR per step: `git worktree add ../countersign-step-N -b step-N-short-name origin/main`.
+- Never commit on `main`, push to `main` or merge a PR. The owner merges. After a merge, update `main` and remove that worktree.
+- Step 1 adds hooks that reject commits on `main` and pushes to it, and deny rules in `.claude/settings.json` for `gh pr merge`. The owner turns on GitHub branch protection for `main` (require a PR).
+- No AI attribution in commits or PRs: no `Co-Authored-By` trailer, no "Generated with" line. Put `{"attribution": {"commit": "", "pr": ""}}` in `.claude/settings.json` and check it against the current Claude Code docs.
+- Never commit secrets. Keep `.env.example` current.
+- Use the latest stable version of every library. Read its current docs before using it, and commit lockfiles.
+- Do not add features that are not in this spec.
+- Refer to `docs/` files by plain path. Do not `@` import them, because imports load at startup.
+- Each step in `docs/steps.md` names the docs it needs. Read only those.
+- Start of each session: read `STATUS.md`. After each step, update `STATUS.md` in the same PR. Start a fresh session for the next step.
+- The repo's first commit (empty) is made by the owner. Step 0 is done in its own worktree and PR. Its check: every requirement is in exactly one file.
+
+## Index of `docs/`
+
+| File | Content |
+|---|---|
+| `docs/steps.md` | Step 0, steps 1 to 7 with checks, stretch step 8, Nix setup |
+| `docs/behaviour.md` | What the agent does: answers, tools, refund rules, approval, limits |
+| `docs/retrieval.md` | Documents, ingestion pipeline, Docling and memory limits |
+| `docs/shop-facts.md` | Seed facts and seed orders |
+| `docs/evals.md` | The 30 eval cases and what to report |
+| `docs/deploy.md` | Definition of done: live URL, repo, results, what the owner can explain |
