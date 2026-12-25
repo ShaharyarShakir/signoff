@@ -22,3 +22,6 @@ dist/
 
 # Builder worktrees
 .claude/worktrees/
+
+# Worktrunk worktrees
+.worktree/
