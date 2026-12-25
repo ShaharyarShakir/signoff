@@ -16,4 +16,6 @@ Run in `backend/`, inside `nix develop`.
 - `uv sync`: install dependencies.
 - `uv run uvicorn app.main:app --reload`: API on http://localhost:8000.
 - `uv run pytest`: tests.
-- Defaults work without a `.env`. To override them, copy `.env.example` to `.env` and add `--env-file .env` after `uv run`.
+- `uv run --env-file .env python -m app.seed`: create the schema and reset the demo orders. Deletes all orders first.
+- `uv run --env-file .env --group ingest python -m app.ingest`: replace the document chunks. Laptop only.
+- The health endpoint works without a `.env`. Search, seeding and ingestion need `DATABASE_URL`: copy `.env.example` to `.env` and add `--env-file .env` after `uv run`. Without it, the retrieval tests are skipped.

@@ -4,7 +4,7 @@
 
 Steps 0, 1, deployment rules and parallel setup: merged.
 
-Step 2 (schema, seed data, ingestion): done on `step-2-ingestion`, check passed, waiting for review. Next: the PR that fixes the API shapes and database schema, then steps 3 and 5.
+Step 2 (schema, seed data, ingestion): on `step-2-ingestion`. Retrieval passes, but memory is over the limit, so the PR waits for the embedding decision below. Next: the PR that fixes the API shapes and database schema, then steps 3 and 5.
 
 ## Decisions
 
@@ -20,13 +20,14 @@ Step 2 (schema, seed data, ingestion): done on `step-2-ingestion`, check passed,
 - Step 1: `nix develop` sets `core.hooksPath` to `.githooks`, so the hooks are active after the first `nix develop` in a clone.
 - Deployment: the Neon MCP server is limited to one project, read-only, with secrets hidden. All three limits are in its URL, so the sign-in page cannot loosen them.
 
-- Step 2: peak memory with the model and LlamaIndex loaded is 354 MB (limit 400 MB, Render about 512 MB). No hosted embedding API needed.
-- Step 2: checked against a Neon development branch: 5 orders, 9 chunks, 8 of 8 retrieval queries return the right chunk.
+- Step 2: peak memory is 354 MB with only the model and LlamaIndex loaded, but 417 and 424 MB (two runs, 20 queries each) with FastAPI, uvicorn, LangGraph and its Postgres checkpointer in the same process. That is over the 400 MB limit. Measured on the laptop, not on Render.
+- Step 2: checked against a Neon development branch: 5 orders, 9 chunks, 8 of 8 retrieval queries return the right chunk in the top 3.
 - Step 2: `fastembed` is wrapped in a small LlamaIndex embedding class, because LlamaIndex's own adapter does not support Python 3.13 or later.
 - Step 2: hybrid search merges vector and full-text ranks with reciprocal rank fusion, in `app/retrieval.py`.
 
 ## Open questions
 
+- Step 2: use a hosted embedding API instead of local `fastembed`? The spec asks for this proposal above 400 MB.
 - The owner still has to add and sign in to the Netlify, Render and Neon MCP servers (`docs/deploy.md`).
 - Neon's docs advise against connecting its MCP server to a production database, even read-only. Accept this for demo data, or leave the Neon server out?
 
