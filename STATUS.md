@@ -2,11 +2,9 @@
 
 ## Current step
 
-Step 1 (flake, both folders, health endpoint, blank page): merged.
+Steps 0, 1, deployment rules and parallel setup: merged.
 
-Deployment rules (`AGENTS.md`, `docs/deploy.md`): done, PR open for review.
-
-Step 2 (schema, seed data, ingestion): in progress on `step-2-ingestion`, paused for the deployment rules.
+Step 2 (schema, seed data, ingestion): done on `step-2-ingestion`, check passed, waiting for review. Next: the PR that fixes the API shapes and database schema, then steps 3 and 5.
 
 ## Decisions
 
@@ -21,6 +19,11 @@ Step 2 (schema, seed data, ingestion): in progress on `step-2-ingestion`, paused
 - Step 1: LangGraph and the other later libraries are added in the step that first uses them.
 - Step 1: `nix develop` sets `core.hooksPath` to `.githooks`, so the hooks are active after the first `nix develop` in a clone.
 - Deployment: the Neon MCP server is limited to one project, read-only, with secrets hidden. All three limits are in its URL, so the sign-in page cannot loosen them.
+
+- Step 2: peak memory with the model and LlamaIndex loaded is 354 MB (limit 400 MB, Render about 512 MB). No hosted embedding API needed.
+- Step 2: checked against a Neon development branch: 5 orders, 9 chunks, 8 of 8 retrieval queries return the right chunk.
+- Step 2: `fastembed` is wrapped in a small LlamaIndex embedding class, because LlamaIndex's own adapter does not support Python 3.13 or later.
+- Step 2: hybrid search merges vector and full-text ranks with reciprocal rank fusion, in `app/retrieval.py`.
 
 ## Open questions
 
