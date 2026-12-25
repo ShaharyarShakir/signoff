@@ -2,9 +2,9 @@
 
 ## Current step
 
-Steps 0, 1, deployment rules and parallel setup: merged.
+Steps 0, 1, 2, deployment rules and parallel setup: merged.
 
-Step 2 (schema, seed data, ingestion): PR open for review from `step-2-ingestion`. Retrieval passes. Memory is over the limit, to be fixed in step 7 (see Decisions). Next: the PR that fixes the API shapes and database schema, then steps 3 and 5.
+API and database contract (before steps 3 and 5): PR open for review from `api-and-db-contract`. Next: steps 3 and 5, in parallel.
 
 ## Decisions
 
@@ -25,8 +25,16 @@ Step 2 (schema, seed data, ingestion): PR open for review from `step-2-ingestion
 - Step 2: checked against a Neon development branch: 5 orders, 9 chunks, 8 of 8 retrieval queries return the right chunk in the top 3.
 - Step 2: `fastembed` is wrapped in a small LlamaIndex embedding class, because LlamaIndex's own adapter does not support Python 3.13 or later.
 - Step 2: hybrid search merges vector and full-text ranks with reciprocal rank fusion, in `app/retrieval.py`.
+- Contract: SQLAlchemy ORM and Alembic, chosen by the owner. SQLAlchemy stays on 2.0, because LlamaIndex does not support 2.1. Alembic is a dev dependency, so the app does not load it.
+- Contract: the browser makes a random `session_id` per page load. It is also the LangGraph `thread_id`. A reload starts a new conversation.
+- Contract: one pending refund request per session, not per order. Otherwise a visitor who leaves would block order 1001 for everyone.
+- Contract: a decision streams its reply in the same format as `/chat`. There is no endpoint to list refund requests, because the stream already carries them.
+- Worktrees: Worktrunk replaces raw `git worktree` commands. Removing the step 2 worktree with git probably deleted the only `backend/.env`.
 
 ## Open questions
+
+- The owner has to create `backend/.env` in the main checkout again, with the Neon development branch's `DATABASE_URL`.
+- The Neon development branch still has the old `orders` table. Drop it once, then run the migration and the seed (commands in the contract PR).
 
 - The owner still has to add and sign in to the Netlify, Render and Neon MCP servers (`docs/deploy.md`).
 - Neon's docs advise against connecting its MCP server to a production database, even read-only. Accept this for demo data, or leave the Neon server out?
@@ -34,5 +42,4 @@ Step 2 (schema, seed data, ingestion): PR open for review from `step-2-ingestion
 - `nixos-unstable` has pnpm 12.9.0, but the latest release is 12.30.1. `uv` is current (0.14.0). Add an overlay for pnpm, or wait for nixpkgs?
 - GitHub branch protection for `main` (require a PR) is for the owner to turn on.
 
-- The worktree rule says `../countersign-step-N`, but the repo is `signoff`. Kept as written. Rename to `../signoff-step-N`?
 - The first commit already exists and is not empty (it adds `README.md`). Accepted as is.
