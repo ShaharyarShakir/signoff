@@ -32,6 +32,7 @@ from app.schemas import (
     StreamEvent,
     TokenEvent,
 )
+from app.tracing import trace_settings
 
 CHATS_PER_MINUTE = 20  # for all visitors together
 ERROR_MESSAGE = "Something went wrong. Please try again."
@@ -120,7 +121,10 @@ def run_graph(graph_input: dict | Command | None, session_id: UUID) -> Iterator[
     # the visitor leaves (a half-written reply is then lost). Saving every step made
     # each turn several seconds slower.
     for message, metadata in agent.stream(
-        graph_input, config, stream_mode="messages", durability="exit"
+        graph_input,
+        config | trace_settings(session_id),
+        stream_mode="messages",
+        durability="exit",
     ):
         if metadata["langgraph_node"] == "answer" and message.text:
             text = message.text.translate(PLAIN_BRACKETS)

@@ -65,12 +65,23 @@ The second file replaces the `DATABASE_URL` of the first.
 | `DATABASE_URL` | The same string as in `.env.live` |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | As in `backend/.env` |
 | `GROQ_API_KEY`, `OPENROUTER_API_KEY` | As in `backend/.env` |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | Optional, see Tracing below |
 
 Open `https://<service name>.onrender.com/health`. It must show `{"status":"ok"}`.
 
 **3. Netlify.** Add a project from this repo, and choose the site name. Netlify reads `netlify.toml`. Before the first deploy, add `VITE_API_URL` with the Render URL, with no `/` at the end. It is public, so do not mark it as secret. Vite puts it into the page during the build, so a later change needs a new deploy.
 
 **4. Compare.** `FRONTEND_ORIGIN` on Render must be exactly the address of the live page. If not, the browser blocks the chat: change `FRONTEND_ORIGIN` in the Render dashboard and let the service deploy again. For the same reason, the chat does not work on Netlify's deploy previews.
+
+## Tracing
+
+Optional. The app runs the same without it. The owner does this once:
+
+1. Create a project on [Langfuse Cloud](https://us.cloud.langfuse.com) in the US region, next to the backend. For another region, change `LANGFUSE_BASE_URL` in `render.yaml` and `backend/.env`.
+2. Create API keys in the project settings.
+3. Add `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` on Render, under Environment. Render does not ask for new variables of an existing service. For local traces, add the four `LANGFUSE_` lines of `.env.example` to `backend/.env`.
+
+After the next chat, a trace named `chat` appears within a few seconds, in the environment `production` or `development`. If not, look for "Failed to export" in the Render log: the keys or the region are wrong.
 
 ## Reset the demo orders
 

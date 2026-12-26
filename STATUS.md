@@ -12,9 +12,10 @@ Steps 0, 1, 2, deployment rules, parallel setup and the API and database contrac
 - Step 7, second part, settings for Render and Netlify: merged (#15).
 - Step 7, first deploy: live at https://signoff-demo.netlify.app, with the API at https://signoff-api-ggnt.onrender.com. All live tests passed, and so did the refund flow in the browser.
 
-- Step 6, evals: merged (#21). Fixes for the failures: in review. 29 and 30 of 30 in the last two runs. Langfuse is not started.
+- Step 6, evals: merged (#21). Fixes for the failures: merged (#22). 29 of 30 in the last run.
+- Step 6, Langfuse tracing: in review. The owner still has to create the project and add the keys on Render.
 
-Next: Langfuse, then the owner tags `v1.0`.
+Next: the owner adds the Langfuse keys, then tags `v1.0`.
 
 ## Version 2
 
@@ -26,14 +27,14 @@ Audit of v1 on 2026-12-26:
 |---|---|
 | Steps 1 to 5 | Done. 113 backend and 13 frontend tests pass |
 | Step 6, evals | Done (#21) |
-| Step 6, Langfuse tracing | Missing |
+| Step 6, Langfuse tracing | In review |
 | Step 7, frontend | Live, on the newest commit |
-| Step 7, backend | Live, but still on the commit of #15. Render has auto-deploy on, yet recorded no event for later merges, so the prompt of #18 is not live |
+| Step 7, backend | Live on #22, deployed by hand. Render's GitHub app seemed to have no access to the repo, which would explain why merges started no deploy. The owner gave it access. The next backend merge shows whether that fixed it |
 | Branch protection for `main` | Off |
 | Step 8, MCP server | Not built. It was a stretch goal, so it does not block `v1.0` |
 | The old name `countersign` | In no file. Only two folders of merged worktrees still have it |
 
-Before `v1.0`: add Langfuse, deploy the backend.
+Before `v1.0`: merge Langfuse, and check that the merge deploys the backend by itself.
 
 ## Decisions
 
@@ -75,6 +76,9 @@ Before `v1.0`: add Langfuse, deploy the backend.
 - Step 6: the evals call the same code as `POST /chat`, inside one process, so the rate limit does not stop them.
 - Step 6: after the first runs, four checks were corrected, because they judged a reply differently than a person would. Two made it stricter (a refusal may not promise a staff review), two more lenient (a refusal may cite the returns policy, and "I don't see an order" counts as not found).
 - Step 6: temperature 0 did more than any prompt change. With the same prompt, runs went from 25, 26 and 29 to 29 and 30.
+- Step 6: Langfuse gets the messages and replies, but not email addresses, session ids or error messages. A hash of the session id groups the traces of one chat. A refund and the reply to its decision are two traces.
+- Step 6: the first traces (30 evals, five at once, on the laptop) show that nearly all the time goes to the chat model: a median of 15 seconds per call, against 2 for the search and 1 for the tools.
+- After the deploy of #22, live replies took 7 to 24 seconds, up from 1 to 6. The likely cause is the chat model. Check it in the live traces.
 - README: written before step 7, at the owner's request, and kept current in every PR from now on. Step 7 adds the live link, step 6 the eval scores. After the deploy it got badges, a screenshot and a tech stack table. The logo is `frontend/public/logo.svg`, a chat bubble with a check mark. The browser tab uses the same file.
 
 ## Open questions

@@ -6,9 +6,18 @@ import pytest
 from alembic import command
 from alembic.config import Config
 
+from app import tracing
 from app.db import engine
 
 ALEMBIC = Config(Path(__file__).parent.parent / "alembic.ini")
+
+
+@pytest.fixture(autouse=True)
+def no_tracing(monkeypatch):
+    """Tests must not send traces, even with the keys of a .env."""
+    monkeypatch.delenv("LANGFUSE_PUBLIC_KEY", raising=False)
+    monkeypatch.delenv("LANGFUSE_SECRET_KEY", raising=False)
+    tracing.tracers.cache_clear()
 
 
 @pytest.fixture(scope="session")
