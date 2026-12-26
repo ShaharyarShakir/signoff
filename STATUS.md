@@ -2,9 +2,13 @@
 
 ## Current step
 
-Steps 0, 1, 2, deployment rules and parallel setup: merged.
+Steps 0, 1, 2, deployment rules, parallel setup and the API and database contract (#6): merged.
 
-API and database contract (before steps 3 and 5): merged (#6). Next: steps 3 and 5, in parallel.
+- Step 3, chat with cited answers: merged (#10).
+- Step 5, frontend: merged (#8, redesign in #9). Its check, the full refund flow in the browser, passed with step 4's code.
+- Step 4, order lookup and refunds with approval: in #11.
+
+Next: step 6 (evals), after #11 is merged.
 
 ## Decisions
 
@@ -31,10 +35,20 @@ API and database contract (before steps 3 and 5): merged (#6). Next: steps 3 and
 - Contract: a decision streams its reply in the same format as `/chat`. There is no endpoint to list refund requests, because the stream already carries them.
 - Worktrees: Worktrunk replaces raw `git worktree` commands. Removing the step 2 worktree with git probably deleted the only `backend/.env`.
 
-## Open questions
+- Step 3: three free chat providers, tried in order: Cloudflare, Groq, OpenRouter. The first OpenRouter model (Gemma) was always rate limited, so it is now Nemotron Super.
+- Step 4: the model only asks for a refund. Code checks the rules, at the request and again at the approval.
+- Step 4: the chat state is saved once per turn, because saving every step made each message several seconds slower.
+- Step 4: the Neon development branch has the new tables, the chat state tables and fresh demo orders.
+- Step 5: the owner chose a shop page with a chat widget and a dark staff panel, in black and warm grey, with real product photos.
+- Version 2 idea (a chat widget that any shop can add, with its own documents) is parked until v1 is deployed.
 
-- The owner has to create `backend/.env` in the main checkout again, with the Neon development branch's `DATABASE_URL`.
-- The Neon development branch still has the old `orders` table. Drop it once, then run the migration and the seed (commands in the contract PR).
+## Before the deploy (step 7)
+
+- Run the migration, the seed and `python -m app.checkpoints` once on the live database.
+- Move embeddings to Cloudflare first: peak memory is about 440 MB. The first message after a start also takes about 30 seconds, because the local model loads then.
+- Order 1001 is the only order that can be refunded, and only once. Choose how the demo orders are reset.
+
+## Open questions
 
 - The owner still has to add and sign in to the Netlify, Render and Neon MCP servers (`docs/deploy.md`).
 - Neon's docs advise against connecting its MCP server to a production database, even read-only. Accept this for demo data, or leave the Neon server out?
