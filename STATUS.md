@@ -12,7 +12,9 @@ Steps 0, 1, 2, deployment rules, parallel setup and the API and database contrac
 - Step 7, second part, settings for Render and Netlify: merged (#15).
 - Step 7, first deploy: live at https://signoff-demo.netlify.app, with the API at https://signoff-api-ggnt.onrender.com. All live tests passed, and so did the refund flow in the browser.
 
-Next: step 6 (evals and Langfuse). The owner chose the live link first.
+- Step 6, evals: in review. 25 of 30 pass. Langfuse is not started.
+
+Next: fix the eval failures listed in `README.md`, then Langfuse.
 
 ## Decisions
 
@@ -52,6 +54,8 @@ Next: step 6 (evals and Langfuse). The owner chose the live link first.
 - Step 7: the owner resets the demo orders by hand for now. A copy of the orders for each visitor may come after the deploy.
 - Step 7: live replies take 1 to 6 seconds, and the server used about 292 MB of 512 after the tests. The slow ones seen before came from the distance between the laptop and the database.
 - Step 7: for order 1004, the agent also guessed a delivery window from the shipping policy, without a source. Look at this in the evals.
+- Step 6: the evals call the same code as `POST /chat`, inside one process, so the rate limit does not stop them.
+- Step 6: after the first runs, four checks were corrected, because they judged a reply differently than a person would. Two made it stricter (a refusal may not promise a staff review), two more lenient (a refusal may cite the returns policy, and "I don't see an order" counts as not found).
 - README: written before step 7, at the owner's request, and kept current in every PR from now on. Step 7 adds the live link, step 6 the eval scores. After the deploy it got badges, a screenshot and a tech stack table. The logo is `frontend/public/logo.svg`, a chat bubble with a check mark. The browser tab uses the same file.
 
 ## Open questions
