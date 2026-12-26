@@ -32,6 +32,7 @@ from pydantic import ValidationError
 
 from app.retrieval import search
 from app.schemas import RefundRequestOut
+from app.shops import split_thread
 from app.tools import TOOLS
 
 MAX_REPLY_TOKENS = 600  # per model call
@@ -137,9 +138,10 @@ def chat_model() -> Providers:
     return models
 
 
-def retrieve(state: State) -> dict:
+def retrieve(state: State, config: RunnableConfig) -> dict:
+    shop_id, _ = split_thread(config["configurable"]["thread_id"])
     question = state["messages"][-1].text  # the message the visitor just sent
-    return {"sources": [asdict(chunk) for chunk in search(question)]}
+    return {"sources": [asdict(chunk) for chunk in search(shop_id, question)]}
 
 
 def recent(messages: list[AnyMessage]) -> list[AnyMessage]:
@@ -260,7 +262,7 @@ def build_graph(
     graph.add_conditional_edges("answer", after_answer, ["tools", END])
     graph.add_conditional_edges("tools", after_tools, ["approval", "answer"])
     graph.add_edge("approval", "answer")
-    # The checkpointer saves the state per thread_id: the memory of a session.
+    # The checkpointer saves the state per thread_id: a shop and a session.
     return graph.compile(checkpointer=checkpointer).with_config(
         recursion_limit=MAX_STEPS
     )

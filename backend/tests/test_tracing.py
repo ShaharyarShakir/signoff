@@ -11,6 +11,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 
 from app import agent, chat, tracing
 from app.schemas import ChatRequest
+from app.shops import KETTLE
 from tests.test_agent import FakeModel, fake_search
 from tests.test_chat import send, types, use
 from tests.test_refunds import ask, decide, script, shop  # noqa: F401 (a fixture)
@@ -52,7 +53,7 @@ def sent(monkeypatch):
 
 @pytest.fixture
 def memory_chat(monkeypatch):
-    monkeypatch.setattr(chat, "checkpointer", InMemorySaver)
+    monkeypatch.setattr(chat, "checkpointer", lambda shop_id: InMemorySaver())
     chat.graph.cache_clear()
     chat.recent_chats.clear()
     yield
@@ -103,7 +104,7 @@ def test_unusual_addresses_are_hidden_and_the_json_stays_valid(
 
 def test_a_visitor_who_leaves_ends_the_trace(monkeypatch, memory_chat, sent):
     use(monkeypatch, FakeModel(messages=iter(["You have 30 days."])))
-    events = chat.reply_events(ChatRequest(session_id=uuid4(), message="hi"))
+    events = chat.reply_events(KETTLE, ChatRequest(session_id=uuid4(), message="hi"))
 
     next(events)
     events.close()
@@ -115,7 +116,7 @@ def test_a_visitor_who_leaves_ends_the_trace(monkeypatch, memory_chat, sent):
 
 
 def test_an_error_sends_only_its_type(monkeypatch, memory_chat, sent):
-    def broken_search(question):
+    def broken_search(shop_id, question):
         raise ConnectionError(SECRET)
 
     monkeypatch.setattr(agent, "search", broken_search)

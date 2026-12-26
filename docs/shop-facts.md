@@ -18,3 +18,10 @@ Seed orders (dates relative to the day of seeding):
 | 1003 | cam@example.com | Sale mug | $8 | delivered 5 days ago |
 | 1004 | dee@example.com | Toaster | $60 | shipped, not delivered |
 | 1005 | eli@example.com | Knife block | $55 | already refunded |
+
+A second fictional shop, Fern & Field, exists to test that shops stay apart. It has no documents yet:
+
+| Order | Email | Item | Total | State |
+|---|---|---|---|---|
+| 1001 | ana@example.com | Garden shears | $32 | delivered 3 days ago |
+| 2001 | fay@example.com | Watering can | $24 | delivered 6 days ago |

@@ -9,6 +9,7 @@ from pydantic import Field
 
 from app import refunds
 from app.schemas import RefundRequestOut
+from app.shops import split_thread
 
 OrderId = Annotated[int, Field(description="The order number, for example 1234")]
 Email = Annotated[str, Field(description="The email address the customer gave")]
@@ -18,9 +19,10 @@ Reason = Annotated[
 
 
 @tool
-def lookup_order(order_id: OrderId, email: Email) -> str:
+def lookup_order(order_id: OrderId, email: Email, config: RunnableConfig) -> str:
     """Get the item, price, delivery status and refund options of an order."""
-    return refunds.describe_order(order_id, email)
+    shop_id, _ = split_thread(config["configurable"]["thread_id"])
+    return refunds.describe_order(shop_id, order_id, email)
 
 
 @tool
@@ -28,10 +30,10 @@ def request_refund(
     order_id: OrderId, email: Email, reason: Reason, config: RunnableConfig
 ) -> RefundRequestOut | str:
     """Ask a staff member to approve a refund. This does not refund anything yet."""
-    # LangChain passes config in and hides it from the model, so the model
-    # cannot choose another customer's session.
-    session_id = UUID(config["configurable"]["thread_id"])
-    return refunds.request_refund(session_id, order_id, email, reason)
+    shop_id, session_id = split_thread(config["configurable"]["thread_id"])
+    return refunds.request_refund(shop_id, UUID(session_id), order_id, email, reason)
 
 
+# LangChain passes config in and hides it from the model, so the model cannot choose
+# another shop or another customer's session.
 TOOLS = [lookup_order, request_refund]

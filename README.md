@@ -71,6 +71,7 @@ flowchart LR
 ```
 
 - **Search** merges vector and full-text results, so it finds both similar meanings and exact words.
+- **Shops** are kept apart twice: every query filters by shop, and Postgres row-level security hides the rows of other shops even if a query forgets to. The server sets the shop, never the model or the request. For now, every visitor gets the first of two demo shops.
 - **Chat state** is saved in Postgres, so a chat that waits for approval survives a restart.
 - **Chat models** are tried in order: Cloudflare Workers AI, Groq, OpenRouter. If one fails before it has written anything, the next one answers.
 - **Tracing** with Langfuse is optional. It shows the time and tokens of each step. Messages and replies are sent to Langfuse, but email addresses and session ids are hidden first.
@@ -100,7 +101,7 @@ You need [Nix](https://nixos.org/download/) with flakes on x86_64 Linux, a [Neon
 nix develop
 ```
 
-**2. Set up the backend.** Copy the example settings, then fill in `DATABASE_URL`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `backend/.env`.
+**2. Set up the backend.** Copy the example settings, then fill in `ADMIN_DATABASE_URL`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `backend/.env`.
 
 ```sh
 cd backend
@@ -113,8 +114,14 @@ uv sync
 ```sh
 uv run --env-file .env alembic upgrade head
 uv run --env-file .env python -m app.seed
-uv run --env-file .env python -m app.checkpoints
+uv run --env-file .env python -m app.library_tables
 uv run --env-file .env --group ingest python -m app.ingest
+```
+
+The app itself uses a role that sees only one shop at a time. Give it a password in Neon's SQL Editor, then put this role and password into `DATABASE_URL`:
+
+```sql
+ALTER ROLE signoff_app WITH LOGIN PASSWORD 'a long random password';
 ```
 
 **4. Start the API** on http://localhost:8000.
@@ -190,6 +197,7 @@ It takes about two minutes. Add `-v` to see every reply.
 | Deploy to Netlify and Render | Done |
 | Evals (30 cases) | Done |
 | Tracing with Langfuse | Done |
+| Version 2: separate data per shop | In review |
 
 ## Known limits
 

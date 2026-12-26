@@ -16,7 +16,8 @@
           pkgs.uv
           pkgs.nodejs # nixpkgs' default Node is the current LTS
           pkgs.pnpm
-          pkgs.postgresql # for psql, and the temporary database in backend/tests
+          # For psql, and the temporary database in backend/tests
+          (pkgs.postgresql.withPackages (p: [ p.pgvector ]))
         ];
 
         # Always use the Nix Python: uv's own downloads do not run on NixOS.

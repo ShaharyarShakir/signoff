@@ -5,9 +5,10 @@ from tempfile import TemporaryDirectory
 import pytest
 from alembic import command
 from alembic.config import Config
+from sqlalchemy import text
 
-from app import tracing
-from app.db import engine
+from app import retrieval, tracing
+from app.db import admin_engine, engine
 
 ALEMBIC = Config(Path(__file__).parent.parent / "alembic.ini")
 
@@ -52,11 +53,24 @@ def postgres_url():
 
 @pytest.fixture
 def database(postgres_url, monkeypatch):
-    """The migrated, empty temporary database."""
-    monkeypatch.setenv("DATABASE_URL", postgres_url)
-    engine.cache_clear()  # it may hold a connection to another database
+    """The migrated temporary database, without orders. Yields the admin's engine.
+
+    The app itself connects as its limited role, as on Render.
+    """
+    monkeypatch.setenv("ADMIN_DATABASE_URL", postgres_url)
+    monkeypatch.setenv("DATABASE_URL", postgres_url.replace("postgres@", "signoff_app@"))
+    forget_engines()  # they may hold a connection to another database
     command.upgrade(ALEMBIC, "head")
-    yield engine()
-    command.downgrade(ALEMBIC, "base")
+    with admin_engine().begin() as connection:
+        connection.execute(text("ALTER ROLE signoff_app LOGIN"))
+    yield admin_engine()
     engine().dispose()
+    command.downgrade(ALEMBIC, "base")
+    admin_engine().dispose()
+    forget_engines()
+
+
+def forget_engines() -> None:
     engine.cache_clear()
+    admin_engine.cache_clear()
+    retrieval.vector_store.cache_clear()

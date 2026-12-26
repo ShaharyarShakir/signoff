@@ -1,4 +1,5 @@
-"""Load docs_seed/ into the database. Run on the laptop, never on Render:
+"""Load docs_seed/ into the database, for the first demo shop. Run on the laptop,
+never on Render, and after app.library_tables:
 
 uv run --group ingest python -m app.ingest
 """
@@ -12,7 +13,8 @@ from docling.document_converter import DocumentConverter, PdfFormatOption
 from llama_index.core.node_parser import MarkdownNodeParser
 from llama_index.core.schema import BaseNode, Document, MetadataMode
 
-from app.retrieval import embed, vector_store
+from app.retrieval import admin_vector_store, embed, only
+from app.shops import KETTLE
 
 DOCS_DIR = Path(__file__).parent.parent / "docs_seed"
 
@@ -43,7 +45,7 @@ def split(file_name: str, markdown: str) -> list[BaseNode]:
     return chunks
 
 
-def ingest() -> int:
+def ingest(shop_id: str) -> int:
     paths = sorted(p for p in DOCS_DIR.iterdir() if p.suffix in {".pdf", ".docx"})
     chunks = [
         chunk
@@ -54,11 +56,13 @@ def ingest() -> int:
     texts = [chunk.get_content(MetadataMode.EMBED) for chunk in chunks]
     for chunk, vector in zip(chunks, embed(texts), strict=True):
         chunk.embedding = vector
-    # Everything is ready, so replace the old chunks.
-    vector_store().clear()
-    vector_store().add(chunks)
+        chunk.metadata["shop_id"] = shop_id  # after embedding: it is not content
+    # Everything is ready, so replace the old chunks of this shop.
+    store = admin_vector_store()
+    store.delete_nodes(filters=only(shop_id))
+    store.add(chunks)
     return len(chunks)
 
 
 if __name__ == "__main__":
-    print(f"Stored {ingest()} chunks")
+    print(f"Stored {ingest(KETTLE)} chunks")

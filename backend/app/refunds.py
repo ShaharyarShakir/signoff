@@ -11,7 +11,7 @@ from uuid import UUID
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from app.db import engine
+from app.db import shop_session
 from app.models import Order, RefundRequest
 from app.schemas import RefundRequestOut
 
@@ -51,10 +51,14 @@ def _today(session: Session) -> date:
     return session.scalar(select(func.current_date()))  # as in app/seed.py
 
 
-def _find_order(session: Session, order_id: int, email: str) -> Order | None:
+def _find_order(
+    session: Session, shop_id: str, order_id: int, email: str
+) -> Order | None:
     return session.scalar(
         select(Order).where(
-            Order.id == order_id, func.lower(Order.email) == email.strip().lower()
+            Order.shop_id == shop_id,
+            Order.id == order_id,
+            func.lower(Order.email) == email.strip().lower(),
         )
     )
 
@@ -70,9 +74,9 @@ def _public(request: RefundRequest, order: Order) -> RefundRequestOut:
     )
 
 
-def describe_order(order_id: int, email: str) -> str:
-    with Session(engine()) as session:
-        order = _find_order(session, order_id, email)
+def describe_order(shop_id: str, order_id: int, email: str) -> str:
+    with shop_session(shop_id) as session:
+        order = _find_order(session, shop_id, order_id, email)
         if order is None:
             return NO_MATCH
         delivered = f", delivered on {order.delivered_on}" if order.delivered_on else ""
@@ -87,11 +91,11 @@ def describe_order(order_id: int, email: str) -> str:
 
 
 def request_refund(
-    session_id: UUID, order_id: int, email: str, reason: str
+    shop_id: str, session_id: UUID, order_id: int, email: str, reason: str
 ) -> RefundRequestOut | str:
     """Create a pending request, or say why not. Never refunds anything."""
-    with Session(engine()) as session, session.begin():
-        order = _find_order(session, order_id, email)
+    with shop_session(shop_id) as session:
+        order = _find_order(session, shop_id, order_id, email)
         if order is None:
             return NO_REQUEST + NO_MATCH
         if problem := refund_problem(order, _today(session)):
@@ -101,35 +105,47 @@ def request_refund(
         session.execute(
             update(RefundRequest)
             .where(
+                RefundRequest.shop_id == shop_id,
                 RefundRequest.session_id == session_id,
                 RefundRequest.status == "pending",
             )
             .values(status="rejected")
         )
-        request = RefundRequest(order_id=order.id, session_id=session_id, reason=reason)
+        request = RefundRequest(
+            shop_id=shop_id, order_id=order.id, session_id=session_id, reason=reason
+        )
         session.add(request)
         session.flush()  # fills in the id and the status
         return _public(request, order)
 
 
 def decide(
-    request_id: UUID, session_id: UUID, decision: Literal["approve", "reject"]
+    shop_id: str,
+    request_id: UUID,
+    session_id: UUID,
+    decision: Literal["approve", "reject"],
 ) -> Decision | None:
     """Settle a request of this session. None if the session has no such request.
 
     A request is settled once. Later calls return the first result.
     """
-    with Session(engine()) as session, session.begin():
+    with shop_session(shop_id) as session:
         # The locks make a second decision, and another session that wants the
         # same order, wait until this transaction is finished.
         request = session.scalar(
             select(RefundRequest)
-            .where(RefundRequest.id == request_id, RefundRequest.session_id == session_id)
+            .where(
+                RefundRequest.shop_id == shop_id,
+                RefundRequest.id == request_id,
+                RefundRequest.session_id == session_id,
+            )
             .with_for_update()
         )
         if request is None:
             return None
-        order = session.get_one(Order, request.order_id, with_for_update=True)
+        order = session.get_one(
+            Order, (shop_id, request.order_id), with_for_update=True
+        )
         problem = refund_problem(order, _today(session))
 
         if request.status == "pending":

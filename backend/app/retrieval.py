@@ -1,6 +1,7 @@
 """Hybrid search over the shop documents.
 
 Try it: uv run python -m app.retrieval "How long do refunds take?"
+It searches the documents of the first demo shop.
 """
 
 import logging
@@ -8,11 +9,19 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 import httpx2
-from llama_index.core.vector_stores.types import VectorStoreQuery, VectorStoreQueryMode
+from llama_index.core.vector_stores.types import (
+    MetadataFilter,
+    MetadataFilters,
+    VectorStoreQuery,
+    VectorStoreQueryMode,
+)
 from llama_index.vector_stores.postgres import PGVectorStore
-from sqlalchemy import URL, make_url
+from sqlalchemy import Engine
+from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.config import cloudflare_setting, database_url
+from app.config import cloudflare_setting
+from app.db import admin_engine, shop_engine
+from app.shops import KETTLE
 
 logger = logging.getLogger(__name__)
 
@@ -52,23 +61,31 @@ class Chunk:
     heading: str
 
 
-def _render(url: URL) -> str:
-    # str(url) hides the password as "***", so ask for it in full.
-    return url.render_as_string(hide_password=False)
-
-
-@lru_cache
-def vector_store() -> PGVectorStore:
-    url = make_url(database_url())
-    return PGVectorStore.from_params(
-        connection_string=_render(url.set(drivername="postgresql+psycopg2")),
-        async_connection_string=_render(url.set(drivername="postgresql+asyncpg")),
+def _store(engine: Engine, create_table: bool) -> PGVectorStore:
+    return PGVectorStore(
+        engine=engine,
+        # LlamaIndex wants both. We never use this one, so it never connects.
+        async_engine=create_async_engine(engine.url.set(drivername="postgresql+asyncpg")),
         table_name="chunks",  # LlamaIndex adds a prefix: "data_chunks"
         embed_dim=EMBED_DIM,
         hybrid_search=True,  # adds the full-text column
-        # Neon closes idle connections, so test each one before using it.
-        create_engine_kwargs={"pool_pre_ping": True},
+        perform_setup=create_table,
     )
+
+
+@lru_cache
+def vector_store(shop_id: str) -> PGVectorStore:
+    """For the app: reads the chunks of one shop."""
+    return _store(shop_engine(shop_id), create_table=False)
+
+
+def admin_vector_store() -> PGVectorStore:
+    """For ingestion: reads and writes the chunks of every shop."""
+    return _store(admin_engine(), create_table=True)
+
+
+def only(shop_id: str) -> MetadataFilters:
+    return MetadataFilters(filters=[MetadataFilter(key="shop_id", value=shop_id)])
 
 
 def fuse(rankings: list[list[str]]) -> list[str]:
@@ -85,20 +102,22 @@ def fuse(rankings: list[list[str]]) -> list[str]:
     return sorted(points, key=points.__getitem__, reverse=True)
 
 
-def search(question: str, limit: int = 4) -> list[Chunk]:
+def search(shop_id: str, question: str, limit: int = 4) -> list[Chunk]:
     candidates = 10
-    by_meaning = vector_store().query(
+    by_meaning = vector_store(shop_id).query(
         VectorStoreQuery(
             query_embedding=embed([question])[0],
             similarity_top_k=candidates,
+            filters=only(shop_id),
         )
     )
-    by_words = vector_store().query(
+    by_words = vector_store(shop_id).query(
         VectorStoreQuery(
             query_str=question,
             sparse_top_k=candidates,
             similarity_top_k=candidates,
             mode=VectorStoreQueryMode.TEXT_SEARCH,
+            filters=only(shop_id),
         )
     )
     nodes = {node.node_id: node for node in [*by_meaning.nodes, *by_words.nodes]}
@@ -117,7 +136,7 @@ if __name__ == "__main__":
     import resource
     import sys
 
-    for chunk in search(" ".join(sys.argv[1:])):
+    for chunk in search(KETTLE, " ".join(sys.argv[1:])):
         print(f"--- {chunk.file_name} > {chunk.heading}\n{chunk.text}\n")
     # Linux reports the peak in KiB.
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
