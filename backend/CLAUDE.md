@@ -5,6 +5,7 @@ Python, `uv`, FastAPI, LangGraph. Agent logic is LangGraph only.
 - `app/`: FastAPI app and agent graph.
 - `app/agent.py`: the graph, the prompt and the chat model. `app/tools.py`: the tools the model can call. `app/refunds.py`: the refund rules and decisions.
 - `app/chat.py`: `POST /chat`, the refund decision, the event stream and the rate limit. `app/checkpoints.py`: saves chats in Postgres.
+- `app/tracing.py`: optional Langfuse tracing, and what it hides before sending.
 - `app/models.py`: our tables. `migrations/`: Alembic migrations for them.
 - `app/schemas.py`: the API contract, with the stream and error rules.
 - `tests/`: tests. Tests of our tables start their own temporary Postgres. Only the search tests use `DATABASE_URL`.

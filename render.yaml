@@ -36,3 +36,13 @@ services:
         sync: false
       - key: OPENROUTER_API_KEY
         sync: false
+      # Optional: tracing. Off without the two keys. Render does not ask for them
+      # when the service already exists, so add them in its dashboard.
+      - key: LANGFUSE_BASE_URL
+        value: https://us.cloud.langfuse.com
+      - key: LANGFUSE_TRACING_ENVIRONMENT
+        value: production
+      - key: LANGFUSE_PUBLIC_KEY
+        sync: false
+      - key: LANGFUSE_SECRET_KEY
+        sync: false

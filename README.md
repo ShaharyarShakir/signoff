@@ -73,6 +73,7 @@ flowchart LR
 - **Search** merges vector and full-text results, so it finds both similar meanings and exact words.
 - **Chat state** is saved in Postgres, so a chat that waits for approval survives a restart.
 - **Chat models** are tried in order: Cloudflare Workers AI, Groq, OpenRouter. If one fails before it has written anything, the next one answers.
+- **Tracing** with Langfuse is optional. It shows the time and tokens of each step. Messages and replies are sent to Langfuse, but email addresses and session ids are hidden first.
 
 ## Tech stack
 
@@ -83,6 +84,7 @@ flowchart LR
 | Database | ![Neon Postgres](https://img.shields.io/badge/Neon_Postgres-336791?logo=postgresql&logoColor=white) ![pgvector](https://img.shields.io/badge/pgvector-336791) |
 | Document search | ![LlamaIndex](https://img.shields.io/badge/LlamaIndex-2B2B28) ![Docling](https://img.shields.io/badge/Docling-2B2B28) ![bge-small embeddings](https://img.shields.io/badge/bge--small_embeddings-2B2B28) |
 | Models | ![Cloudflare Workers AI](https://img.shields.io/badge/Cloudflare_Workers_AI-C2570C?logo=cloudflareworkers&logoColor=white) ![Groq](https://img.shields.io/badge/Groq-2B2B28) ![OpenRouter](https://img.shields.io/badge/OpenRouter-2B2B28) |
+| Tracing | ![Langfuse](https://img.shields.io/badge/Langfuse-2B2B28) |
 | Hosting | ![Netlify](https://img.shields.io/badge/Netlify-05746E?logo=netlify&logoColor=white) ![Render](https://img.shields.io/badge/Render-1D1D1B?logo=render&logoColor=white) |
 | Tooling | ![Nix](https://img.shields.io/badge/Nix-4A6FA5?logo=nixos&logoColor=white) ![uv](https://img.shields.io/badge/uv-6B2FA0?logo=uv&logoColor=white) ![pnpm](https://img.shields.io/badge/pnpm-B45309?logo=pnpm&logoColor=white) |
 
@@ -90,7 +92,7 @@ Docling turns the PDF and DOCX files into Markdown. LlamaIndex splits and search
 
 ## Run it locally
 
-You need [Nix](https://nixos.org/download/) with flakes on x86_64 Linux, a [Neon](https://neon.com) database, and a Cloudflare account id with a Workers AI token. Cloudflare turns text into vectors for the search and is the first chat model. Groq and OpenRouter keys are optional fallbacks. On other systems, install Python 3.14, `uv`, Node LTS, `pnpm` and PostgreSQL yourself.
+You need [Nix](https://nixos.org/download/) with flakes on x86_64 Linux, a [Neon](https://neon.com) database, and a Cloudflare account id with a Workers AI token. Cloudflare turns text into vectors for the search and is the first chat model. Groq and OpenRouter keys are optional fallbacks, and Langfuse keys turn on tracing. On other systems, install Python 3.14, `uv`, Node LTS, `pnpm` and PostgreSQL yourself.
 
 **1. Open the dev shell**, in the repo folder. Use it in every terminal below.
 
@@ -187,7 +189,7 @@ It takes about two minutes. Add `-v` to see every reply.
 | Shop page, chat and staff panel | Done |
 | Deploy to Netlify and Render | Done |
 | Evals (30 cases) | Done |
-| Tracing with Langfuse | Next |
+| Tracing with Langfuse | Done |
 
 ## Known limits
 
