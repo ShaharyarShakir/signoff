@@ -1,5 +1,7 @@
 // The API contract. Mirrors backend/app/schemas.py, which also describes the
 // endpoints and the stream rules: change both together.
+//
+// [n] in a reply means the nth item (from 1) of the `sources` event.
 
 export type ChatRequest = {
   session_id: string
