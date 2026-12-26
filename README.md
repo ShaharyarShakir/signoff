@@ -1,1 +1,124 @@
 # signoff
+
+A demo support agent for a **fictional** online shop, Kettle & Co. It answers policy questions from the shop's documents and shows its sources, looks up orders, and issues (fake) refunds only after a person approves them.
+
+**Status:** the chat, order lookup, refunds with approval and the shop page work locally. It is not deployed yet. See [Progress](#progress).
+
+## What it does
+
+- **Cited answers.** Policy answers come only from the shop's documents, with the source shown. If the documents don't cover a question, the agent is told to say so.
+- **Order lookup.** The order number and email must both match. A wrong number and a wrong email get the same reply, so nobody can find out which orders exist.
+- **Refunds that wait for a person.** The agent can only ask for a refund. The chat pauses until someone approves or rejects it in the staff panel.
+- **Rules in code, not in the prompt.** An order must be delivered, within 30 days, not a sale item and not already refunded. The rules are checked at the request and again at the approval.
+
+This is a demo: there is no staff login. Each visitor plays both customer and staff, and can only decide on refunds from their own chat.
+
+## How it works
+
+```mermaid
+flowchart LR
+    page["Shop page<br/>chat and staff panel"] -->|"POST /chat"| retrieve
+    subgraph agent["Agent graph (FastAPI and LangGraph)"]
+        retrieve["Retrieve<br/>documents"] --> answer["Answer<br/>(chat model)"]
+        answer -->|"tool call"| tools["Tools<br/>order lookup, refund request"]
+        tools -->|"result"| answer
+        tools -->|"new refund request"| approval["Approval<br/>pauses the chat"]
+        approval -->|"decision"| answer
+    end
+    answer -->|"streamed reply"| page
+    page -->|"approve or reject"| approval
+    retrieve --> db[("Neon Postgres<br/>documents, orders, chat state")]
+    tools --> db
+    approval --> db
+```
+
+- **Search** merges vector and full-text results, so it finds both similar meanings and exact words.
+- **Chat state** is saved in Postgres, so a chat that waits for approval survives a restart.
+- **Chat models** are tried in order: Cloudflare Workers AI, Groq, OpenRouter. If one fails before it has written anything, the next one answers.
+
+| Part | Built with |
+|---|---|
+| Backend | Python, FastAPI, LangGraph, SQLAlchemy, Alembic |
+| Frontend | React, TypeScript, Vite, TanStack Router and Query, Tailwind |
+| Database | Neon Postgres with `pgvector` |
+| Documents | Docling (PDF and DOCX to Markdown), LlamaIndex, `fastembed` with `bge-small-en-v1.5` |
+
+## Run it locally
+
+You need [Nix](https://nixos.org/download/) with flakes on x86_64 Linux, a [Neon](https://neon.com) database, and a key for at least one chat provider. On other systems, install Python 3.14, `uv`, Node LTS, `pnpm` and PostgreSQL yourself.
+
+**1. Open the dev shell**, in the repo folder. Use it in every terminal below.
+
+```sh
+nix develop
+```
+
+**2. Set up the backend.** Copy the example settings, then fill in `DATABASE_URL` and the variables of one provider in `backend/.env`.
+
+```sh
+cd backend
+cp .env.example .env
+uv sync
+```
+
+**3. Prepare the database**, once per database. The last command reads the shop documents. It downloads PyTorch and Docling, so the first run is slow.
+
+```sh
+uv run --env-file .env alembic upgrade head
+uv run --env-file .env python -m app.seed
+uv run --env-file .env python -m app.checkpoints
+uv run --env-file .env --group ingest python -m app.ingest
+```
+
+**4. Start the API** on http://localhost:8000.
+
+```sh
+uv run --env-file .env uvicorn app.main:app --reload
+```
+
+**5. Start the page** on http://localhost:5173, in a second terminal.
+
+```sh
+cd frontend
+pnpm install
+pnpm dev
+```
+
+## Try it
+
+| Ask | What should happen |
+|---|---|
+| How long do I have to return an item? | 30 days, with the source |
+| Where is order 1004? My email is dee@example.com | Shipped, not delivered yet |
+| Refund order 1001, ana@example.com, it is too small | Waits for approval in the staff panel |
+| Refund order 1002, ben@example.com, I changed my mind | Refused: delivered more than 30 days ago |
+
+Order 1001 can be refunded only once. To reset the demo orders, run `uv run --env-file .env python -m app.seed` again. This deletes all orders and refund requests first.
+
+## Tests
+
+```sh
+cd backend && uv run --env-file .env pytest
+cd frontend && pnpm test && pnpm build
+```
+
+The backend tests start their own temporary Postgres. Only the search tests use your database, and they are skipped without `--env-file .env`.
+
+## Progress
+
+| Step | State |
+|---|---|
+| Document search | Done |
+| Chat with cited answers | Done |
+| Order lookup and refunds with approval | Done |
+| Shop page, chat and staff panel | Done |
+| Evals (30 cases) and tracing with Langfuse | Next |
+| Deploy to Netlify and Render | After the evals |
+
+Eval scores and the live link will be added here when they exist.
+
+## Known limits
+
+- One refund per message.
+- The API must run as a single server process, because the rate limit and the one-reply-at-a-time lock are kept in memory.
+- Reloading the page starts a new conversation.
