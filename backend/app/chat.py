@@ -228,6 +228,7 @@ def decide_refund(
 ) -> StreamingResponse:
     thread = thread_id(shop_id, request.session_id)
     with preparing(thread):
+        graph(shop_id)  # if it cannot start, stop before anything is decided
         # Saved before the graph resumes. If the reply then fails, the decision
         # stands, and sending it again only fetches the reply.
         decision = refunds.decide(

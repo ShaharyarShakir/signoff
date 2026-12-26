@@ -91,9 +91,9 @@ After the next chat, a trace named `chat` appears within a few seconds, in the e
 
 Once, by the owner, **before** merging the PR of this step. The new code needs the new tables. From the first command until the new deploy is live, chats answer but refund requests fail, so do it in one go.
 
-1. In Neon, create a branch of the live database as a backup.
-2. In `backend/.env.live` and `backend/.env`, rename `DATABASE_URL` to `ADMIN_DATABASE_URL`.
-3. In the main checkout, open `backend/` of this step's worktree inside `nix develop`. Set `ENV` to the folder with the two files, and check that this prints the live host:
+1. **Rehearse.** In Neon, create a new branch from the live one. Do steps 3 to 5 with its connection string in `.env.live`, named `ADMIN_DATABASE_URL`. Then set `DATABASE_URL` to its `signoff_app` string, start the API on the laptop, and try one question and one approved refund. Run `alembic downgrade 0001` at the end. Go on only if all of this works.
+2. In `backend/.env.live` and `backend/.env`, rename `DATABASE_URL` to `ADMIN_DATABASE_URL`. Put the live string back into `.env.live`. Create a second Neon branch of the live database, as a backup.
+3. In a terminal inside `nix develop`, go to `backend/` of this step's worktree. Set `ENV` to the folder with the two files, and check that this prints the right host:
 
    ```sh
    ENV=/path/to/signoff/backend
@@ -104,16 +104,22 @@ Once, by the owner, **before** merging the PR of this step. The new code needs t
 
    ```sh
    uv run --env-file $ENV/.env --env-file $ENV/.env.live alembic upgrade head &&
-   uv run --env-file $ENV/.env --env-file $ENV/.env.live python -m app.library_tables &&
-   uv run --env-file $ENV/.env --env-file $ENV/.env.live python -m app.seed
+   uv run --env-file $ENV/.env --env-file $ENV/.env.live python -m app.library_tables
    ```
 
-   The last command resets the demo orders and adds those of the second shop.
 5. Give `signoff_app` a password, as in "First deploy".
 6. On Render, change `DATABASE_URL` to that role. Save it without deploying.
 7. Merge the PR, and check that the deploy starts. If not, start it by hand.
+8. When the new code is live, reset the demo orders (next section). Not earlier: the old code would mix up the orders of the two shops.
 
-To go back: put the old `DATABASE_URL` on Render, run `alembic downgrade 0001` with the same two files, and deploy the commit before the merge. This deletes the orders of the second shop. Chats from before the move start again from empty.
+To go back:
+
+1. On Render, put the old `DATABASE_URL` back and deploy the commit before the merge.
+2. Run `alembic downgrade 0001` with the same two files, from a checkout that has migration `0002`. This deletes the orders of the second shop.
+3. Revert the merge in a new PR. Until then, a deploy from `main` breaks the site again.
+4. The old code reads `DATABASE_URL`, so rename the variables in the two files back.
+
+Chats from before the move start again from empty.
 
 ## Reset the demo orders
 

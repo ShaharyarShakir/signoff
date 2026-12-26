@@ -212,14 +212,15 @@ def test_a_stolen_session_id_opens_no_chat_of_another_shop(full, monkeypatch):
 
 
 def test_the_request_cannot_choose_the_shop(full, monkeypatch):
-    visit(FERN)
+    app.dependency_overrides.clear()  # the real current_shop decides: Kettle
     model = script(
         monkeypatch,
-        [("lookup_order", {"order_id": 1002, "email": "ben@example.com"})],
+        [("lookup_order", {"order_id": 2001, "email": "fay@example.com"})],
         "Not found.",
     )
-    body = {"session_id": str(uuid4()), "message": "My order?", "shop_id": KETTLE}
-    response = client.post(f"/chat?shop_id={KETTLE}", json=body, headers={"X-Shop": KETTLE})
+    body = {"session_id": str(uuid4()), "message": "My order?", "shop_id": FERN}
+    headers = {"X-Shop": FERN, "X-Shop-Id": FERN}
+    response = client.post(f"/chat?shop_id={FERN}", json=body, headers=headers)
     assert response.status_code == 200
     assert model.calls[1][-1].text == refunds.NO_MATCH
 
@@ -281,6 +282,11 @@ def test_version_1_data_moves_to_the_first_shop(database):
                 f"INSERT INTO refund_requests VALUES (gen_random_uuid(), 7, '{old}', '', 'approved');"
                 "INSERT INTO checkpoints (thread_id, checkpoint_id, checkpoint)"
                 f" VALUES ('{old}', '1', '{{}}');"
+                "INSERT INTO checkpoint_blobs (thread_id, channel, version, type)"
+                f" VALUES ('{old}', 'messages', '1', 'empty');"
+                "INSERT INTO checkpoint_writes"
+                " (thread_id, checkpoint_id, task_id, idx, channel, blob)"
+                f" VALUES ('{old}', '1', 't', 0, 'messages', '');"
                 "INSERT INTO data_chunks (text, metadata_) VALUES ('Old', '{\"heading\": \"H\"}')"
             )
         )
@@ -290,7 +296,9 @@ def test_version_1_data_moves_to_the_first_shop(database):
     library_tables.set_up()  # safe to repeat
 
     with admin_engine().connect() as connection:
-        for table in ("orders", "refund_requests", "checkpoints", "data_chunks"):
+        for table in TABLES.keys() - {"shops"}:
             assert shops_seen(connection, table) == {KETTLE}
-        assert connection.scalar(text("SELECT thread_id FROM checkpoints")) == thread_id(KETTLE, old)
+        for table in library_tables.CHAT_TABLES:
+            moved = connection.scalars(text(f"SELECT thread_id FROM {table}")).all()
+            assert moved == [thread_id(KETTLE, old)]
         assert connection.scalar(text("SELECT metadata_->>'heading' FROM data_chunks")) == "H"
