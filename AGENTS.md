@@ -60,6 +60,7 @@ Read `docs/parallel.md` before starting a builder.
 - Step 1 adds hooks that reject commits on `main` and pushes to it, and deny rules in `.claude/settings.json` for `gh pr merge`. The owner turns on GitHub branch protection for `main` (require a PR).
 - No AI attribution in commits or PRs: no `Co-Authored-By` trailer, no "Generated with" line. Put `{"attribution": {"commit": "", "pr": ""}}` in `.claude/settings.json` and check it against the current Claude Code docs.
 - Never print, copy or commit secrets. Keep `.env.example` current.
+- Keep `README.md` current. A PR that changes features, setup, commands or progress updates it in the same PR.
 - Use the latest stable version of every library. Read its current docs before using it, and commit lockfiles.
 - Do not add features that are not in this spec.
 - Refer to `docs/` files by plain path. Do not `@` import them, because imports load at startup.

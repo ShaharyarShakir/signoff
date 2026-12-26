@@ -6,9 +6,9 @@ Steps 0, 1, 2, deployment rules, parallel setup and the API and database contrac
 
 - Step 3, chat with cited answers: merged (#10).
 - Step 5, frontend: merged (#8, redesign in #9). Its check, the full refund flow in the browser, passed with step 4's code.
-- Step 4, order lookup and refunds with approval: in #11.
+- Step 4, order lookup and refunds with approval: merged (#11).
 
-Next: step 6 (evals), after #11 is merged.
+Next: step 6 (evals and Langfuse), then step 7 (deploy).
 
 ## Decisions
 
@@ -41,6 +41,7 @@ Next: step 6 (evals), after #11 is merged.
 - Step 4: the Neon development branch has the new tables, the chat state tables and fresh demo orders.
 - Step 5: the owner chose a shop page with a chat widget and a dark staff panel, in black and warm grey, with real product photos.
 - Version 2 idea (a chat widget that any shop can add, with its own documents) is parked until v1 is deployed.
+- README: written before step 7, at the owner's request, and kept current in every PR from now on. Step 7 adds the eval scores and the live link.
 
 ## Before the deploy (step 7)
 
