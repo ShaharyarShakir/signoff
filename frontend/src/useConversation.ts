@@ -70,8 +70,9 @@ export function useConversation() {
 
   const busy = reply.isPending
 
-  function send() {
-    const text = draft.trim()
+  // Sends the draft, or a suggestion that the visitor clicked.
+  function send(message = draft) {
+    const text = message.trim()
     if (!text || busy || awaitingDecision) return
     setDraft('')
     setRefund(null) // a finished request belongs to an earlier turn

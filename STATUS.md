@@ -44,6 +44,7 @@ Next: step 6 (evals and Langfuse). The owner chose the live link first.
 - Step 4: the chat state is saved once per turn, because saving every step made each message several seconds slower.
 - Step 4: the Neon development branch has the new tables, the chat state tables and fresh demo orders.
 - Step 5: the owner chose a shop page with a chat widget and a dark staff panel, in black and warm grey, with real product photos.
+- Chat look: the prompt asks for short, plain sentences, and the page draws leftover Markdown and turns `[1]` into a small button. The sources are one line that opens, at the owner's request.
 - Version 2 idea (a chat widget that any shop can add, with its own documents) is parked until v1 is deployed.
 - Step 7: embeddings moved to Cloudflare. Peak memory fell from 458 to 231 MB (laptop: the server with 20 searches, and again with three real chats). With `cls` pooling its vectors equal the old local ones (cosine 1.0000). Its default, `mean`, does not match.
 - Step 7: Render runs in Ohio, next to the Neon database. In a rehearsal of its build and start commands on the laptop, the server used about 280 MB at its peak.
