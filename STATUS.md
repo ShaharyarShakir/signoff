@@ -13,19 +13,18 @@ Steps 0, 1, 2, deployment rules, parallel setup and the API and database contrac
 - Step 7, first deploy: live at https://signoff-demo.netlify.app, with the API at https://signoff-api-ggnt.onrender.com. All live tests passed, and so did the refund flow in the browser.
 
 - Step 6, evals: merged (#21). Fixes for the failures: merged (#22). 29 of 30 in the last run.
-- Step 6, Langfuse tracing: merged (#23). The keys are on Render since 2026-12-26. The owner still has to confirm that traces arrive.
+- Step 6, Langfuse tracing: merged (#23). The keys are on Render since 2026-12-26. Traces arrive: the five requests of the live tests show up in Langfuse.
 
 ## Reminders for the owner
 
 Remind the owner at the start of each session.
 
-- [ ] Send a chat on the live site, and check in Langfuse that a trace named `chat` appears.
 - [ ] Reset the live demo orders (command in `docs/deploy.md`). The live tests refunded order 1001.
 - [ ] Put a working development database in `backend/.env`: `ADMIN_DATABASE_URL` for the owner role and `DATABASE_URL` for `signoff_app`. Neon rejects the old password.
 - [ ] In the Render service settings, check Git Credentials and pick the repo again from the connected account. Merges still start no deploy.
 - [ ] Turn on branch protection for `main`.
 
-Then the owner tags `v1.0` on commit `8b1f5d3`.
+The owner can tag `v1.0` on commit `8b1f5d3` now.
 
 ## Version 2
 
@@ -53,7 +52,7 @@ Audit of v1 on 2026-12-26:
 |---|---|
 | Steps 1 to 5 | Done. 113 backend and 13 frontend tests pass |
 | Step 6, evals | Done (#21) |
-| Step 6, Langfuse tracing | Merged (#23). Keys added, traces not confirmed yet |
+| Step 6, Langfuse tracing | Done (#23). Live traces confirmed |
 | Step 7, frontend | Live, on the newest commit |
 | Step 7, backend | Live on #25, which includes version 2, step 1. A merge started no deploy, although Render's GitHub app has access to all repos. The service may be connected to the public repo address instead of the GitHub account (not confirmed) |
 | Branch protection for `main` | Off |
