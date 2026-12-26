@@ -2,7 +2,9 @@
 
 A demo support agent for a **fictional** online shop, Kettle & Co. It answers policy questions from the shop's documents and shows its sources, looks up orders, and issues (fake) refunds only after a person approves them.
 
-**Status:** the chat, order lookup, refunds with approval and the shop page work locally. It is not deployed yet. See [Progress](#progress).
+**Live demo:** https://signoff-demo.netlify.app
+
+The backend sleeps when nobody uses it, so the first message can take about a minute. If order 1001 was already refunded, the demo orders need a reset.
 
 ## What it does
 
@@ -116,10 +118,10 @@ The backend tests start their own temporary Postgres. Only the search tests use 
 | Chat with cited answers | Done |
 | Order lookup and refunds with approval | Done |
 | Shop page, chat and staff panel | Done |
-| Deploy to Netlify and Render | Settings ready, first deploy next |
-| Evals (30 cases) and tracing with Langfuse | After the deploy |
+| Deploy to Netlify and Render | Done |
+| Evals (30 cases) and tracing with Langfuse | Next |
 
-Eval scores and the live link will be added here when they exist.
+Eval scores will be added here when they exist.
 
 ## Known limits
 
