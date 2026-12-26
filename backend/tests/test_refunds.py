@@ -3,6 +3,7 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
+from threading import Event, Timer
 from uuid import UUID, uuid4
 
 import pytest
@@ -317,6 +318,39 @@ def test_a_visitor_who_leaves_before_the_reply_starts(shop, monkeypatch, path):
     assert chat.running == set()
     if path == "decision":
         assert text_of(decide(request["id"], session)) == "It is approved."
+
+
+def test_a_visitor_who_leaves_during_the_reply_to_a_decision(shop, monkeypatch):
+    left = Event()
+
+    class SlowModel(ScriptedModel):
+        def _stream(self, messages, stop=None, run_manager=None, **kwargs):
+            if messages[-1].type != "tool":  # the request itself
+                yield from super()._stream(messages)
+                return
+            yield ChatGenerationChunk(message=AIMessageChunk(content="It is "))
+            left.wait(timeout=5)
+            yield ChatGenerationChunk(message=AIMessageChunk(content="approved."))
+
+    use(monkeypatch, SlowModel(messages=iter([]), script=[[ask()]]))
+    session = uuid4()
+    [event, _, _] = send("Refund order 1001 please", str(session))
+    request = event.refund_request
+    chat.start_turn(session)
+    decision = refunds.decide(request.id, session, "approve")
+    events = chat.finish(chat.decision_events(decision, session), session)
+    assert next(events).refund_request.status == "approved"
+    assert next(events).text == "It is "
+    Timer(0.2, left.set).start()  # closing waits for the model
+    events.close()
+    assert chat.running == set()
+
+    again = decide(str(request.id), str(session))
+
+    assert again[0]["refund_request"]["status"] == "approved"
+    assert text_of(again) == "It is approved."
+    assert again[-1]["type"] == "done"
+    assert order_status(shop) == "refunded"
 
 
 def test_only_one_refund_per_message(shop, monkeypatch):

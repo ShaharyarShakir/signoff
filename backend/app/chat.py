@@ -116,8 +116,9 @@ def run_graph(graph_input: dict | Command | None, session_id: UUID) -> Iterator[
     reply = ""
     last_step = None
     # "messages" mode yields the model's output piece by piece. "exit" saves the
-    # state once, when the graph stops: at the end, at a pause or at an error.
-    # Saving every step made each turn several seconds slower.
+    # state once, when the graph stops: at the end, at a pause, at an error, or when
+    # the visitor leaves (a half-written reply is then lost). Saving every step made
+    # each turn several seconds slower.
     for message, metadata in agent.stream(
         graph_input, config, stream_mode="messages", durability="exit"
     ):
@@ -174,7 +175,7 @@ def decision_events(
     refund = state.values.get("refund")
     if refund is None or refund["id"] != str(decision.request.id):
         return  # the chat has moved on
-    if state.next == ("approval",):  # paused: this is the first decision
+    if state.next == ("approval",):  # paused: it has no decision yet
         outcome = {"status": decision.request.status, "message": decision.message}
         yield from run_graph(Command(resume=outcome), session_id)
     elif state.next:  # the graph has the decision, but writing the reply failed
