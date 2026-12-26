@@ -25,12 +25,14 @@ client = TestClient(app)
 def clean(monkeypatch):
     """A stubbed search, no memory of earlier tests and an empty rate limit."""
     monkeypatch.setattr(agent, "search", fake_search)
-    monkeypatch.setattr(chat, "checkpointer", InMemorySaver())
+    monkeypatch.setattr(chat, "checkpointer", InMemorySaver)
     chat.graph.cache_clear()
     chat.recent_chats.clear()
+    chat.running.clear()
     yield
     chat.graph.cache_clear()
     chat.recent_chats.clear()
+    chat.running.clear()
 
 
 def use(monkeypatch, model):

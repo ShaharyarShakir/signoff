@@ -7,8 +7,6 @@ from uuid import uuid4
 
 import httpx2
 import pytest
-from langgraph.checkpoint.memory import InMemorySaver
-from pydantic import BaseModel
 
 from app import agent
 from tests.test_chat import assert_generic_error, clean, send, types  # noqa: F401
@@ -33,7 +31,7 @@ TOOL_CALL = {
             "index": 0,
             "id": "call-1",
             "type": "function",
-            "function": {"name": "LookUp", "arguments": '{"order_id": 1}'},
+            "function": {"name": "lookup_order", "arguments": '{"order_id": 1}'},
         }
     ]
 }
@@ -189,13 +187,15 @@ def test_if_no_provider_sends_text_there_is_one_error(providers):
 
 
 def test_a_tool_call_without_text_is_a_reply(providers):
-    """Step 4 pauses for approval like this, so the chat must end with done."""
-    providers.replies = {CLOUDFLARE: lambda: stream(ROLE, TOOL_CALL)}
+    """Then the next provider is not asked."""
+    replies = iter([stream(ROLE, TOOL_CALL), stream(ROLE, text("Which email?"))])
+    providers.replies = {CLOUDFLARE: lambda: next(replies)}
 
     events = send()
 
-    assert hosts(providers) == [CLOUDFLARE]
-    assert types(events) == ["done"]
+    # Once for the tool call, and once with its result.
+    assert hosts(providers) == [CLOUDFLARE, CLOUDFLARE]
+    assert types(events) == ["token", "done"]
 
 
 @pytest.mark.parametrize(
@@ -246,24 +246,15 @@ def test_the_log_names_the_provider_and_nothing_private(providers, caplog):
         assert private not in caplog.text
 
 
-def test_tools_can_be_bound_to_every_provider(providers):
-    """Step 4 needs this."""
+def test_every_provider_gets_the_tools_without_the_session(providers):
+    providers.replies = {CLOUDFLARE: down, GROQ: down, OPENROUTER: down}
 
-    class LookUp(BaseModel):
-        """Look up an order."""
+    send()
 
-        order_id: int
-
-    providers.replies = {CLOUDFLARE: down, GROQ: lambda: stream(ROLE, TOOL_CALL)}
-    models = [(name, model.bind_tools([LookUp])) for name, model in agent.chat_model()]
-    graph = agent.build_graph(models, InMemorySaver())
-
-    state = graph.invoke(
-        {"messages": [("user", "where is order 1?")]},
-        {"configurable": {"thread_id": "a"}},
-    )
-
-    assert state["messages"][-1].tool_calls[0]["args"] == {"order_id": 1}
-    assert hosts(providers) == [CLOUDFLARE, GROQ]
+    assert hosts(providers) == [CLOUDFLARE, GROQ, OPENROUTER]
     for request in providers.requests:
-        assert json.loads(request.content)["tools"][0]["function"]["name"] == "LookUp"
+        tools = [t["function"] for t in json.loads(request.content)["tools"]]
+        assert {t["name"]: set(t["parameters"]["properties"]) for t in tools} == {
+            "lookup_order": {"order_id", "email"},
+            "request_refund": {"order_id", "email", "reason"},
+        }

@@ -19,7 +19,8 @@ Stream (server-sent events): each event is "data: <json>\\n\\n".
 Errors before the stream starts are normal HTTP errors:
 - 404: no such refund request in this session. The reply is the same when it
   belongs to another session.
-- 409: /chat was called while a refund request is still pending.
+- 409: a refund request still waits for its decision, or for the reply to it. Or
+  another reply of this session is still in progress.
 - 422: invalid body.
 - 429: rate limit.
 

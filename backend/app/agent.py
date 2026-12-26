@@ -1,6 +1,12 @@
-"""The agent graph: retrieve documents, then answer from them.
+"""The agent graph: retrieve documents, then answer from them or use a tool.
 
 START -> retrieve -> answer -> END
+                     ^    |
+                     |    v
+                     |  tools
+                     |    |  only after a new refund request
+                     |    v
+                     +- approval: waits for a person
 """
 
 import logging
@@ -8,16 +14,29 @@ import os
 from dataclasses import asdict
 
 from langchain_core.language_models import LanguageModelInput
-from langchain_core.messages import AIMessageChunk, SystemMessage
-from langchain_core.runnables import Runnable
+from langchain_core.messages import (
+    AIMessage,
+    AIMessageChunk,
+    AnyMessage,
+    SystemMessage,
+    ToolMessage,
+    trim_messages,
+)
+from langchain_core.runnables import Runnable, RunnableConfig
 from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.types import interrupt
+from pydantic import ValidationError
 
 from app.retrieval import search
+from app.schemas import RefundRequestOut
+from app.tools import TOOLS
 
 MAX_REPLY_TOKENS = 600  # per model call
+MAX_HISTORY = 20  # messages the model sees, so long chats stay within its limits
+MAX_STEPS = 12  # graph steps per turn, so the model cannot call tools forever
 TIMEOUT_SECONDS = 20  # so a dead provider is skipped quickly
 
 CLOUDFLARE_URL = "https://api.cloudflare.com/client/v4/accounts/{}/ai/v1"
@@ -34,6 +53,15 @@ The numbers refer to these documents only. Numbers in your earlier replies refer
 to other documents.
 Keep answers short.
 
+Orders and refunds:
+- Facts about an order come only from the tools. They need the order number and the
+  email address of the order. Ask the customer for what is missing. Never guess it.
+- If the customer wants a refund and gave a reason, call request_refund. Ask for the
+  reason if it is missing. A staff member decides, not you.
+- Say that a refund is approved only if a tool result says so. If a tool says no, tell
+  the customer why.
+- Do not cite documents for facts that come from a tool.
+
 Documents:
 
 {documents}"""
@@ -49,9 +77,12 @@ class State(MessagesState):
     # The documents for the latest question, as plain dicts (see Source in
     # schemas.py). Each turn replaces them.
     sources: list[dict[str, str]]
+    # This turn's refund request, if any: a RefundRequestOut as a plain dict, plus
+    # the tool_call_id that its result must answer. chat.py clears it each turn.
+    refund: dict | None
 
 
-# A provider's name for the log, and its model (maybe with tools bound to it).
+# A provider's name for the log, and its model with the tools bound to it.
 Providers = list[tuple[str, Runnable[LanguageModelInput, AIMessageChunk]]]
 
 
@@ -88,7 +119,7 @@ def chat_model() -> Providers:
                 timeout=TIMEOUT_SECONDS,
                 max_retries=0,  # try the next provider instead
                 use_responses_api=False,  # all three offer Chat Completions
-            ),
+            ).bind_tools(TOOLS),
         )
         for name, base_url, api_key, model in providers
         if base_url and api_key and model
@@ -105,6 +136,77 @@ def retrieve(state: State) -> dict:
     return {"sources": [asdict(chunk) for chunk in search(question)]}
 
 
+def recent(messages: list[AnyMessage]) -> list[AnyMessage]:
+    """The end of the history, in a form that every provider accepts."""
+    # A turn that broke off can leave a tool call without a result. Providers
+    # refuse such a history, so leave that call out.
+    answered = {m.tool_call_id for m in messages if isinstance(m, ToolMessage)}
+    complete = [
+        m
+        for m in messages
+        if not isinstance(m, AIMessage) or all(c["id"] in answered for c in m.tool_calls)
+    ]
+    # token_counter=len counts messages. Starting at a customer's message keeps
+    # each tool result together with its call.
+    return trim_messages(
+        complete, max_tokens=MAX_HISTORY, token_counter=len, start_on="human"
+    )
+
+
+def use_tools(state: State, config: RunnableConfig) -> dict:
+    """Run the model's tool calls. A failed call becomes a message to the model."""
+    tools = {tool.name: tool for tool in TOOLS}
+    results = []
+    refund = None
+    for call in state["messages"][-1].tool_calls:
+        try:
+            if call["name"] not in tools:
+                result = "There is no such tool."
+            elif refund and call["name"] == "request_refund":
+                result = "Not requested. Only one refund can be requested at a time."
+            else:
+                result = tools[call["name"]].invoke(call["args"], config)
+        except ValidationError:
+            result = "The arguments are not valid. Ask the customer for the details."
+        except Exception as error:
+            # Only the type: the message can hold the customer's data.
+            logger.error("Tool %s failed: %s", call["name"], type(error).__name__)
+            result = "The order system does not work right now. Nothing was changed."
+        if isinstance(result, RefundRequestOut):
+            # No result yet: the approval step adds it.
+            refund = result.model_dump(mode="json") | {"tool_call_id": call["id"]}
+        else:
+            results.append(ToolMessage(result, tool_call_id=call["id"]))
+    return {"messages": results, "refund": refund} if refund else {"messages": results}
+
+
+def approval(state: State) -> dict:
+    """Pause until a person decides. chat.py resumes with {"status", "message"}.
+
+    This is a step of its own because a resumed step runs again from its start.
+    Together with use_tools, it would create a second refund request.
+    """
+    refund = state["refund"]
+    decision = interrupt(refund)
+    return {
+        "messages": [
+            ToolMessage(decision["message"], tool_call_id=refund["tool_call_id"])
+        ],
+        "refund": refund | {"status": decision["status"]},
+        # A reply to a decision is sent without sources, so it must not cite any.
+        "sources": [],
+    }
+
+
+def after_answer(state: State) -> str:
+    return "tools" if state["messages"][-1].tool_calls else END
+
+
+def after_tools(state: State) -> str:
+    refund = state.get("refund")
+    return "approval" if refund and refund["status"] == "pending" else "answer"
+
+
 def build_graph(
     models: Providers, checkpointer: BaseCheckpointSaver
 ) -> CompiledStateGraph:
@@ -114,8 +216,8 @@ def build_graph(
             for n, source in enumerate(state["sources"], start=1)
         )
         # The documents go into this call only, not into the saved history.
-        system = SystemMessage(PROMPT.format(documents=documents))
-        messages = [system, *state["messages"]]
+        system = SystemMessage(PROMPT.format(documents=documents or "(none for this reply)"))
+        messages = [system, *recent(state["messages"])]
         for name, model in models:
             reply = None
             try:
@@ -139,8 +241,14 @@ def build_graph(
     graph = StateGraph(State)
     graph.add_node("retrieve", retrieve)
     graph.add_node("answer", answer)
+    graph.add_node("tools", use_tools)
+    graph.add_node("approval", approval)
     graph.add_edge(START, "retrieve")
     graph.add_edge("retrieve", "answer")
-    graph.add_edge("answer", END)
+    graph.add_conditional_edges("answer", after_answer, ["tools", END])
+    graph.add_conditional_edges("tools", after_tools, ["approval", "answer"])
+    graph.add_edge("approval", "answer")
     # The checkpointer saves the state per thread_id: the memory of a session.
-    return graph.compile(checkpointer=checkpointer)
+    return graph.compile(checkpointer=checkpointer).with_config(
+        recursion_limit=MAX_STEPS
+    )
