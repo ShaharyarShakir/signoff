@@ -10,6 +10,7 @@ session, so never put it in a prompt, a log or an error message.
 Stream (server-sent events): each event is "data: <json>\\n\\n".
 - /chat sends token events, sources at most once, and refund_request when the
   agent asks for a refund.
+- [n] in a reply means the nth item (from 1) of the sources event.
 - A decision sends refund_request with the new status, then the agent's reply
   as token events.
 - The last event is always one done or one error. A chat that pauses for
