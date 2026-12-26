@@ -24,5 +24,5 @@ Run in `backend/`, inside `nix develop`.
 - `uv run --env-file .env alembic revision --autogenerate -m "what changed"`: write a migration after changing `app/models.py`. Read it before running it: Alembic misses CHECK constraints and sees a rename as a drop and an add.
 - `uv run --env-file .env python -m app.seed`: reset the demo orders. Run the migrations first. Deletes all orders and refund requests.
 - `uv run --env-file .env --group ingest python -m app.ingest`: replace the document chunks. Laptop only.
-- `POST /chat` needs `DATABASE_URL` and at least one chat provider (see `.env.example`). Create the chat state tables once per database: `uv run --env-file .env python -m app.checkpoints`.
-- The health endpoint works without a `.env`. Search, seeding and ingestion need `DATABASE_URL`: copy `.env.example` to `.env` and add `--env-file .env` after `uv run`. Without it, the retrieval tests are skipped.
+- `POST /chat` needs `DATABASE_URL`, the Cloudflare account id and token, and at least one chat provider (see `.env.example`). Create the chat state tables once per database: `uv run --env-file .env python -m app.checkpoints`.
+- The health endpoint works without a `.env`. Search, seeding and ingestion need `DATABASE_URL`. Search and ingestion also need the Cloudflare account id and token, for embeddings: copy `.env.example` to `.env` and add `--env-file .env` after `uv run`. Without it, the retrieval tests are skipped.

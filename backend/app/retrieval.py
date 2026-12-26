@@ -3,42 +3,46 @@
 Try it: uv run python -m app.retrieval "How long do refunds take?"
 """
 
+import logging
 from dataclasses import dataclass
 from functools import lru_cache
 
-from fastembed import TextEmbedding
-from llama_index.core.base.embeddings.base import BaseEmbedding
-from llama_index.core.bridge.pydantic import PrivateAttr
+import httpx2
 from llama_index.core.vector_stores.types import VectorStoreQuery, VectorStoreQueryMode
 from llama_index.vector_stores.postgres import PGVectorStore
 from sqlalchemy import URL, make_url
 
-from app.config import database_url
+from app.config import cloudflare_setting, database_url
 
-EMBED_MODEL = "BAAI/bge-small-en-v1.5"
+logger = logging.getLogger(__name__)
+
+EMBED_MODEL = "@cf/baai/bge-small-en-v1.5"
 EMBED_DIM = 384
+EMBED_URL = "https://api.cloudflare.com/client/v4/accounts/{}/ai/run/{}"
 
 
-class FastEmbedEmbedding(BaseEmbedding):
-    """Lets LlamaIndex use fastembed.
+@lru_cache
+def embedding_client() -> httpx2.Client:
+    """Shared, so searches close together reuse one connection."""
+    token = cloudflare_setting("CLOUDFLARE_API_TOKEN")
+    return httpx2.Client(headers={"Authorization": f"Bearer {token}"}, timeout=10)
 
-    LlamaIndex's own adapter package does not support Python 3.13 or later.
-    """
 
-    _model: TextEmbedding = PrivateAttr()
-
-    def __init__(self) -> None:
-        super().__init__(model_name=EMBED_MODEL)
-        self._model = TextEmbedding(EMBED_MODEL)
-
-    def _get_query_embedding(self, query: str) -> list[float]:
-        return next(iter(self._model.query_embed(query))).tolist()
-
-    async def _aget_query_embedding(self, query: str) -> list[float]:
-        return self._get_query_embedding(query)
-
-    def _get_text_embedding(self, text: str) -> list[float]:
-        return next(iter(self._model.embed(text))).tolist()
+def embed(texts: list[str]) -> list[list[float]]:
+    """Turn each text into a vector, with Cloudflare Workers AI."""
+    response = embedding_client().post(
+        EMBED_URL.format(cloudflare_setting("CLOUDFLARE_ACCOUNT_ID"), EMBED_MODEL),
+        # "cls" is how this model was trained. Cloudflare's default is "mean", and
+        # the two do not mix: documents and questions must use the same one.
+        json={"text": texts, "pooling": "cls"},
+    )
+    if not response.is_success:
+        # Not raise_for_status(): its message has the URL, which holds the account
+        # id, and LangGraph saves the message in the database.
+        message = f"Cloudflare embeddings failed with status {response.status_code}"
+        logger.error(message)
+        raise RuntimeError(message)
+    return response.json()["result"]["data"]
 
 
 @dataclass
@@ -46,11 +50,6 @@ class Chunk:
     text: str
     file_name: str
     heading: str
-
-
-@lru_cache
-def embedding_model() -> FastEmbedEmbedding:
-    return FastEmbedEmbedding()
 
 
 def _render(url: URL) -> str:
@@ -90,7 +89,7 @@ def search(question: str, limit: int = 3) -> list[Chunk]:
     candidates = 10
     by_meaning = vector_store().query(
         VectorStoreQuery(
-            query_embedding=embedding_model().get_query_embedding(question),
+            query_embedding=embed([question])[0],
             similarity_top_k=candidates,
         )
     )

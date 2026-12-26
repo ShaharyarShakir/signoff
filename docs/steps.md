@@ -13,8 +13,8 @@ Turn the spec into small files, so a session loads only what it needs. Change no
 | 3 | Chat with streaming and cited answers | Returns question answers with a source | `docs/behaviour.md`, `docs/retrieval.md` |
 | 4 | Order lookup and refund with approval | Tests cover every refund rule, wrong email and double approval | `docs/behaviour.md`, `docs/shop-facts.md` |
 | 5 | Frontend: chat, sources, approval panel | Full refund flow works in the browser | `docs/behaviour.md` |
-| 6 | Eval script and Langfuse | `uv run python -m evals.run` prints the score table | `docs/evals.md`, `docs/shop-facts.md` |
-| 7 | Switch embeddings to Cloudflare Workers AI, ingest again, measure memory. Deploy and README | Live URL passes the refund flow. README has setup, diagram and real scores | `docs/deploy.md`, `docs/evals.md` |
+| 6 | Eval script and Langfuse | `uv run python -m evals.run` prints the score table. README has the real scores | `docs/evals.md`, `docs/shop-facts.md` |
+| 7 | Switch embeddings to Cloudflare Workers AI, ingest again, measure memory. Deploy and README | Live URL passes the refund flow. README has setup, diagram and live URL | `docs/deploy.md`, `docs/evals.md` |
 
 ### Which steps can run in parallel
 
@@ -25,7 +25,7 @@ Turn the spec into small files, so a session loads only what it needs. Change no
 | 4 | With 5, not with 3 | It adds tools to the graph that step 3 creates |
 | 5 | With 3, then with 4 | It needs only the API shapes to start. Its check needs step 4 merged |
 | 6 | With 5, after 4 | The evals need the finished agent. Langfuse changes the graph |
-| 7 | No | It needs everything |
+| 7 | No | It changes the live app. The owner chose to do it before step 6 |
 | 8 | No | Only after step 7 |
 
 The PR that fixes the API shapes and database schema comes after step 2 and before steps 3 and 5.

@@ -8,7 +8,9 @@ Steps 0, 1, 2, deployment rules, parallel setup and the API and database contrac
 - Step 5, frontend: merged (#8, redesign in #9). Its check, the full refund flow in the browser, passed with step 4's code.
 - Step 4, order lookup and refunds with approval: merged (#11).
 
-Next: step 6 (evals and Langfuse), then step 7 (deploy).
+- Step 7, first part, embeddings on Cloudflare: in review.
+
+Next: the rest of step 7 (deploy), then step 6 (evals and Langfuse). The owner chose the live link first.
 
 ## Decisions
 
@@ -41,12 +43,12 @@ Next: step 6 (evals and Langfuse), then step 7 (deploy).
 - Step 4: the Neon development branch has the new tables, the chat state tables and fresh demo orders.
 - Step 5: the owner chose a shop page with a chat widget and a dark staff panel, in black and warm grey, with real product photos.
 - Version 2 idea (a chat widget that any shop can add, with its own documents) is parked until v1 is deployed.
-- README: written before step 7, at the owner's request, and kept current in every PR from now on. Step 7 adds the eval scores and the live link.
+- Step 7: embeddings moved to Cloudflare. Peak memory fell from 458 to 231 MB (laptop: the server with 20 searches, and again with three real chats). With `cls` pooling its vectors equal the old local ones (cosine 1.0000). Its default, `mean`, does not match.
+- README: written before step 7, at the owner's request, and kept current in every PR from now on. Step 7 adds the live link, step 6 the eval scores.
 
 ## Before the deploy (step 7)
 
-- Run the migration, the seed and `python -m app.checkpoints` once on the live database.
-- Move embeddings to Cloudflare first: peak memory is about 440 MB. The first message after a start also takes about 30 seconds, because the local model loads then.
+- Run the migration, the seed, `python -m app.checkpoints` and `python -m app.ingest` once on the live database.
 - Order 1001 is the only order that can be refunded, and only once. Choose how the demo orders are reset.
 
 ## Open questions

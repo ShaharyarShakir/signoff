@@ -41,11 +41,11 @@ flowchart LR
 | Backend | Python, FastAPI, LangGraph, SQLAlchemy, Alembic |
 | Frontend | React, TypeScript, Vite, TanStack Router and Query, Tailwind |
 | Database | Neon Postgres with `pgvector` |
-| Documents | Docling (PDF and DOCX to Markdown), LlamaIndex, `fastembed` with `bge-small-en-v1.5` |
+| Documents | Docling (PDF and DOCX to Markdown), LlamaIndex, `bge-small-en-v1.5` embeddings on Cloudflare Workers AI |
 
 ## Run it locally
 
-You need [Nix](https://nixos.org/download/) with flakes on x86_64 Linux, a [Neon](https://neon.com) database, and a key for at least one chat provider. On other systems, install Python 3.14, `uv`, Node LTS, `pnpm` and PostgreSQL yourself.
+You need [Nix](https://nixos.org/download/) with flakes on x86_64 Linux, a [Neon](https://neon.com) database, and a Cloudflare account id with a Workers AI token. Cloudflare turns text into vectors for the search and is the first chat model. Groq and OpenRouter keys are optional fallbacks. On other systems, install Python 3.14, `uv`, Node LTS, `pnpm` and PostgreSQL yourself.
 
 **1. Open the dev shell**, in the repo folder. Use it in every terminal below.
 
@@ -53,7 +53,7 @@ You need [Nix](https://nixos.org/download/) with flakes on x86_64 Linux, a [Neon
 nix develop
 ```
 
-**2. Set up the backend.** Copy the example settings, then fill in `DATABASE_URL` and the variables of one provider in `backend/.env`.
+**2. Set up the backend.** Copy the example settings, then fill in `DATABASE_URL`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `backend/.env`.
 
 ```sh
 cd backend
@@ -102,7 +102,7 @@ cd backend && uv run --env-file .env pytest
 cd frontend && pnpm test && pnpm build
 ```
 
-The backend tests start their own temporary Postgres. Only the search tests use your database, and they are skipped without `--env-file .env`.
+The backend tests start their own temporary Postgres. Only the search tests use your database and Cloudflare, and they are skipped without `--env-file .env`.
 
 ## Progress
 
@@ -112,8 +112,8 @@ The backend tests start their own temporary Postgres. Only the search tests use 
 | Chat with cited answers | Done |
 | Order lookup and refunds with approval | Done |
 | Shop page, chat and staff panel | Done |
-| Evals (30 cases) and tracing with Langfuse | Next |
-| Deploy to Netlify and Render | After the evals |
+| Deploy to Netlify and Render | Next |
+| Evals (30 cases) and tracing with Langfuse | After the deploy |
 
 Eval scores and the live link will be added here when they exist.
 
@@ -121,4 +121,5 @@ Eval scores and the live link will be added here when they exist.
 
 - One refund per message.
 - The API must run as a single server process, because the rate limit and the one-reply-at-a-time lock are kept in memory.
+- Search needs Cloudflare. If it is down or its free daily quota is used up, the chat shows an error, even though the chat model has fallbacks.
 - Reloading the page starts a new conversation.
