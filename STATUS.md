@@ -9,9 +9,10 @@ Steps 0, 1, 2, deployment rules, parallel setup and the API and database contrac
 - Step 4, order lookup and refunds with approval: merged (#11).
 
 - Step 7, first part, embeddings on Cloudflare: merged (#14).
-- Step 7, second part, settings for Render and Netlify: in review.
+- Step 7, second part, settings for Render and Netlify: merged (#15).
+- Step 7, first deploy: live at https://signoff-demo.netlify.app, with the API at https://signoff-api-ggnt.onrender.com. All live tests passed, and so did the refund flow in the browser.
 
-Next: the owner's first deploy (`docs/deploy.md`) and the live tests, then step 6 (evals and Langfuse). The owner chose the live link first.
+Next: step 6 (evals and Langfuse). The owner chose the live link first.
 
 ## Decisions
 
@@ -48,15 +49,13 @@ Next: the owner's first deploy (`docs/deploy.md`) and the live tests, then step 
 - Step 7: Render runs in Ohio, next to the Neon database. In a rehearsal of its build and start commands on the laptop, the server used about 280 MB at its peak.
 - Step 7: Netlify builds with Node 24, not 26 as in the dev shell. Netlify installs pnpm with Corepack, which newer Node versions no longer include.
 - Step 7: the owner resets the demo orders by hand for now. A copy of the orders for each visitor may come after the deploy.
+- Step 7: live replies take 1 to 6 seconds, and the server used about 292 MB of 512 after the tests. The slow ones seen before came from the distance between the laptop and the database.
+- Step 7: for order 1004, the agent also guessed a delivery window from the shipping policy, without a source. Look at this in the evals.
 - README: written before step 7, at the owner's request, and kept current in every PR from now on. Step 7 adds the live link, step 6 the eval scores.
-
-## Before the deploy (step 7)
-
-- Follow "First deploy" in `docs/deploy.md`: live database, Render, Netlify, compare.
 
 ## Open questions
 
-- The Render plugin and the Netlify MCP server are installed. The owner still has to sign in to both, and to decide on the Neon one.
+- The Render and Netlify MCP servers are signed in. The owner still has to decide on the Neon one.
 - Neon's docs advise against connecting its MCP server to a production database, even read-only. Accept this for demo data, or leave the Neon server out?
 
 - `nixos-unstable` has pnpm 12.9.0, but the latest release is 12.30.1. `uv` is current (0.14.0). Add an overlay for pnpm, or wait for nixpkgs?
