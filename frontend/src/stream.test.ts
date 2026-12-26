@@ -51,3 +51,15 @@ test('fails on an error event, with its message', async () => {
   const chunk = line({ type: 'error', message: 'model is down' })
   await expect(read([encode(chunk)])).rejects.toThrow('model is down')
 })
+
+test('fails when the connection drops', async () => {
+  const body = new ReadableStream<Uint8Array>({
+    start: (controller) => controller.error(new TypeError('network error')),
+  })
+  await expect(readEvents(body, () => {})).rejects.toThrow('connection was lost')
+})
+
+test('skips a keep-alive comment', async () => {
+  const chunk = ': ping\n\n' + line(token('a')) + done
+  expect(await read([encode(chunk)])).toEqual([token('a')])
+})

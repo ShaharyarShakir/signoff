@@ -77,6 +77,7 @@ export function ChatPage() {
     const text = draft.trim()
     if (!text || inputDisabled) return
     setDraft('')
+    setRefund(null) // a finished request belongs to an earlier turn
     setMessages((all) => [...all, newMessage('you', text)])
     reply.mutate(
       (onEvent) => streamChat({ session_id: sessionId, message: text }, onEvent),
@@ -86,6 +87,8 @@ export function ChatPage() {
   }
 
   function decide(requestId: string, decision: DecisionRequest['decision']) {
+    // A chat that broke after asking for approval left its text in the input.
+    setDraft('')
     reply.mutate(
       (onEvent) => streamDecision(requestId, { session_id: sessionId, decision }, onEvent),
       { onSuccess: () => setAwaitingDecision(false) },
@@ -157,7 +160,9 @@ export function ChatPage() {
             onChange={(event) => setDraft(event.target.value)}
             maxLength={2000}
             autoComplete="off"
-            disabled={inputDisabled}
+            // Read-only while a reply streams: a disabled input would lose focus.
+            readOnly={busy}
+            disabled={awaitingDecision}
           />
           <button
             type="submit"

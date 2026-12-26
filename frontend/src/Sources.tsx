@@ -10,10 +10,12 @@ export function Sources({ sources }: { sources: Source[] }) {
       <ol className="mt-1 space-y-2">
         {sources.map((source, index) => (
           <li key={index}>
-            <p className="font-medium">
-              [{index + 1}] {source.file_name}: {source.heading}
-            </p>
-            <p className="whitespace-pre-wrap text-slate-600">{source.text}</p>
+            <details>
+              <summary className="cursor-pointer font-medium">
+                [{index + 1}] {source.file_name}: {source.heading}
+              </summary>
+              <p className="whitespace-pre-wrap text-slate-600">{source.text}</p>
+            </details>
           </li>
         ))}
       </ol>
