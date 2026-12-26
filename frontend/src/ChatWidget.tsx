@@ -30,7 +30,7 @@ export function ChatWidget({ chat, open, onClose }: Props) {
           type="button"
           onClick={onClose}
           aria-label="Close chat"
-          className="grid size-9 place-items-center rounded-full text-2xl leading-none hover:bg-white/15"
+          className="grid size-9 place-items-center rounded-full text-2xl leading-none hover:bg-white/15 focus-visible:outline-white"
         >
           ×
         </button>
