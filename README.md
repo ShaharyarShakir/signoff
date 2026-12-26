@@ -197,7 +197,7 @@ It takes about two minutes. Add `-v` to see every reply.
 | Deploy to Netlify and Render | Done |
 | Evals (30 cases) | Done |
 | Tracing with Langfuse | Done |
-| Version 2: separate data per shop | In review |
+| Version 2: separate data per shop | Done |
 
 ## Known limits
 

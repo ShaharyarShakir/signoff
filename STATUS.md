@@ -13,24 +13,32 @@ Steps 0, 1, 2, deployment rules, parallel setup and the API and database contrac
 - Step 7, first deploy: live at https://signoff-demo.netlify.app, with the API at https://signoff-api-ggnt.onrender.com. All live tests passed, and so did the refund flow in the browser.
 
 - Step 6, evals: merged (#21). Fixes for the failures: merged (#22). 29 of 30 in the last run.
-- Step 6, Langfuse tracing: merged (#23) and live, but off until the keys are on Render.
+- Step 6, Langfuse tracing: merged (#23). The keys are on Render since 2026-12-26. The owner still has to confirm that traces arrive.
 
 ## Reminders for the owner
 
-Postponed on 2026-12-26, until the owner is back at the PC. Remind the owner at the start of each session.
+Remind the owner at the start of each session.
 
-- [ ] Add `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` on Render and deploy. The address and the environment name are already there.
-- [ ] Reset the live demo orders (command in `docs/deploy.md`). Order 1001 is already refunded, so the refund approval is not tested on #23.
+- [ ] Send a chat on the live site, and check in Langfuse that a trace named `chat` appears.
+- [ ] Reset the live demo orders (command in `docs/deploy.md`). The live tests refunded order 1001.
+- [ ] Put a working development database in `backend/.env`: `ADMIN_DATABASE_URL` for the owner role and `DATABASE_URL` for `signoff_app`. Neon rejects the old password.
 - [ ] In the Render service settings, check Git Credentials and pick the repo again from the connected account. Merges still start no deploy.
 - [ ] Turn on branch protection for `main`.
 
-Then: test the refund approval and the traces, and the owner tags `v1.0`.
+Then the owner tags `v1.0` on commit `8b1f5d3`.
 
 ## Version 2
 
 The spec is in `docs/v2/spec.md`. Its step 0 is the audit of v1 below. The owner allowed step 1 before the tag `v1.0`, which goes on commit `8b1f5d3`.
 
-- Step 1, separate data per shop: in review. **Do not merge it before the live database is moved** (`docs/deploy.md`, "Move the live site to version 2, step 1"). Tested on a temporary local Postgres only: the Neon development branch rejects the password in `backend/.env`.
+- Step 1, separate data per shop: merged (#25) and live since 2026-12-26.
+
+The move of the live database, on 2026-12-26:
+
+- #25 was merged before the move. Saving the Langfuse keys on Render then deployed `main`, and `POST /chat` answered 500 until the move was done. `GET /health` stayed at 200, because it does not use the database.
+- The owner chose to skip the rehearsal and let the agent change the live database, this one time. A `pg_dump` backup was made first. It is on the owner's laptop, not in the repo.
+- After the move, all five live tests passed on commit `0e003fa`, including the approved refund. With the app's role, each shop sees only its own rows.
+- Replies took 11 to 15 seconds, with four chats at once.
 
 Decisions of step 1:
 
@@ -45,9 +53,9 @@ Audit of v1 on 2026-12-26:
 |---|---|
 | Steps 1 to 5 | Done. 113 backend and 13 frontend tests pass |
 | Step 6, evals | Done (#21) |
-| Step 6, Langfuse tracing | Merged (#23). Off until the owner adds the keys |
+| Step 6, Langfuse tracing | Merged (#23). Keys added, traces not confirmed yet |
 | Step 7, frontend | Live, on the newest commit |
-| Step 7, backend | Live on #23, deployed by hand. The merge started no deploy, although Render's GitHub app has access to all repos. The service may be connected to the public repo address instead of the GitHub account (not confirmed) |
+| Step 7, backend | Live on #25, which includes version 2, step 1. A merge started no deploy, although Render's GitHub app has access to all repos. The service may be connected to the public repo address instead of the GitHub account (not confirmed) |
 | Branch protection for `main` | Off |
 | Step 8, MCP server | Not built. It was a stretch goal, so it does not block `v1.0` |
 | The old name `countersign` | In no file. Only two folders of merged worktrees still have it |
