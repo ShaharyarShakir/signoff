@@ -22,7 +22,6 @@ Remind the owner at the start of each session.
 - [ ] Reset the live demo orders (command in `docs/deploy.md`). The live tests refunded order 1001.
 - [ ] Put a working development database in `backend/.env`: `ADMIN_DATABASE_URL` for the owner role and `DATABASE_URL` for `signoff_app`. Neon rejects the old password.
 - [ ] In the Render service settings, check Git Credentials and pick the repo again from the connected account. Merges still start no deploy.
-- [ ] Turn on branch protection for `main`.
 
 The owner can tag `v1.0` on commit `8b1f5d3` now.
 
@@ -55,7 +54,7 @@ Audit of v1 on 2026-12-26:
 | Step 6, Langfuse tracing | Done (#23). Live traces confirmed |
 | Step 7, frontend | Live, on the newest commit |
 | Step 7, backend | Live on #25, which includes version 2, step 1. A merge started no deploy, although Render's GitHub app has access to all repos. The service may be connected to the public repo address instead of the GitHub account (not confirmed) |
-| Branch protection for `main` | Off |
+| Branch protection for `main` | On since 2026-12-26: ruleset `protect main`, with no bypass. It requires a PR, and blocks force pushes and deletion |
 | Step 8, MCP server | Not built. It was a stretch goal, so it does not block `v1.0` |
 | The old name `countersign` | In no file. Only two folders of merged worktrees still have it |
 
@@ -113,6 +112,5 @@ Before `v1.0`: the reminders above.
 - Neon's docs advise against connecting its MCP server to a production database, even read-only. Accept this for demo data, or leave the Neon server out?
 
 - `nixos-unstable` has pnpm 12.9.0, but the latest release is 12.30.1. `uv` is current (0.14.0). Add an overlay for pnpm, or wait for nixpkgs?
-- GitHub branch protection for `main` (require a PR) is for the owner to turn on.
 
 - The first commit already exists and is not empty (it adds `README.md`). Accepted as is.
