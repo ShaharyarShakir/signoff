@@ -89,4 +89,5 @@ Read `docs/deploy.md` before any deploy work.
 | `docs/retrieval.md` | Documents, ingestion pipeline, Docling and memory limits |
 | `docs/shop-facts.md` | Seed facts and seed orders |
 | `docs/evals.md` | The 30 eval cases and what to report |
+| `docs/v2/spec.md` | Version 2: scope, tenant isolation, widget, order API, dashboards, uploads and its own steps 0 to 7. Starts after the owner tags `v1.0` |
 | `docs/deploy.md` | MCP setup, first deploy, resetting the demo orders, checks after a merge, live tests, database changes. Definition of done: live URL, repo, results, what the owner can explain |
