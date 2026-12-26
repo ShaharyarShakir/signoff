@@ -119,6 +119,22 @@ def request_refund(
         return _public(request, order)
 
 
+def all_requests(shop_id: str) -> list[RefundRequestOut]:
+    """Every request of the shop, for its staff. The ones that wait come first."""
+    with shop_session(shop_id) as session:
+        rows = session.execute(
+            select(RefundRequest, Order)
+            .join(
+                Order,
+                (Order.shop_id == RefundRequest.shop_id)
+                & (Order.id == RefundRequest.order_id),
+            )
+            .where(RefundRequest.shop_id == shop_id)
+            .order_by(RefundRequest.status != "pending", Order.id)
+        )
+        return [_public(request, order) for request, order in rows]
+
+
 def decide(
     shop_id: str,
     request_id: UUID,

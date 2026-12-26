@@ -19,11 +19,9 @@ Steps 0, 1, 2, deployment rules, parallel setup and the API and database contrac
 
 Remind the owner at the start of each session.
 
-- [ ] Reset the live demo orders (command in `docs/deploy.md`). The live tests refunded order 1001.
-- [ ] Put a working development database in `backend/.env`: `ADMIN_DATABASE_URL` for the owner role and `DATABASE_URL` for `signoff_app`. Neon rejects the old password.
 - [ ] In the Render service settings, check Git Credentials and pick the repo again from the connected account. Merges still start no deploy.
 
-The owner can tag `v1.0` on commit `8b1f5d3` now.
+`v1.0` is tagged on commit `8b1f5d3`.
 
 ## Version 2
 
@@ -45,6 +43,19 @@ Decisions of step 1:
 - The shop is part of the LangGraph `thread_id`, and in the metadata of each document chunk. The libraries own those tables, so we cannot add columns to them.
 - Until step 2 brings logins, `current_shop()` always returns the first demo shop.
 
+- Step 2, staff logins and roles: in review. **Before merging, add migration `0003` to the live database** (`docs/deploy.md`, "Move the live site to version 2, step 2"). It is on the Neon development branch `dev-v2` already.
+
+Decisions of step 2:
+
+- `pwdlib` hashes the passwords, and the sessions are our own table. The owner chose this. `fastapi-users` is in maintenance mode and needs async database code. Neon Auth does not support a frontend and backend on different domains yet.
+- No sign-up and no password reset on the site. The owner creates accounts with a command.
+- A login happens before the shop is known, so row-level security cannot protect the accounts. The app has no rights on the two tables, only on five narrow database functions.
+- A password check uses 19 MB instead of the default 64 MB, one at a time, because of the memory limit on Render.
+- The login limit counts all logins together: 10 per minute. Somebody could use it up and block the staff for a while. A limit per address would not help, because a caller can fake its address. Look at this again in step 5, when only signed-in staff can approve refunds.
+- Staff pages use `/api` on the Netlify address, so browsers do not treat the login cookie as one from another site.
+- The public staff panel stays until step 5. The owner chose this.
+- The database tables of steps 3 and 4 are not here. They need a small PR before those steps start in parallel.
+
 Audit of v1 on 2026-12-26:
 
 | v1 part | State |
@@ -57,8 +68,6 @@ Audit of v1 on 2026-12-26:
 | Branch protection for `main` | On since 2026-12-26: ruleset `protect main`, with no bypass. It requires a PR, and blocks force pushes and deletion |
 | Step 8, MCP server | Not built. It was a stretch goal, so it does not block `v1.0` |
 | The old name `countersign` | In no file. Only two folders of merged worktrees still have it |
-
-Before `v1.0`: the reminders above.
 
 ## Decisions
 
