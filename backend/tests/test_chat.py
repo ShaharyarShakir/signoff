@@ -25,12 +25,14 @@ client = TestClient(app)
 def clean(monkeypatch):
     """A stubbed search, no memory of earlier tests and an empty rate limit."""
     monkeypatch.setattr(agent, "search", fake_search)
-    monkeypatch.setattr(chat, "checkpointer", InMemorySaver())
+    monkeypatch.setattr(chat, "checkpointer", InMemorySaver)
     chat.graph.cache_clear()
     chat.recent_chats.clear()
+    chat.running.clear()
     yield
     chat.graph.cache_clear()
     chat.recent_chats.clear()
+    chat.running.clear()
 
 
 def use(monkeypatch, model):
@@ -73,6 +75,16 @@ def test_a_cited_reply_streams_tokens_then_sources_then_done(monkeypatch):
     # All retrieved chunks, in order, so that [2] is the second one.
     assert [s.file_name for s in events[-2].sources] == ["returns.docx", "shipping.pdf"]
     assert events[-2].sources[1].text == "Second fact for returns?"
+
+
+def test_other_brackets_still_give_sources(monkeypatch):
+    replies(monkeypatch, "You have 30 days【1】.")
+
+    events = send()
+
+    text = "".join(e.text for e in events if e.type == "token")
+    assert text == "You have 30 days[1]."
+    assert types(events)[-2:] == ["sources", "done"]
 
 
 @pytest.mark.parametrize(

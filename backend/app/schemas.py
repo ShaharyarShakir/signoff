@@ -19,18 +19,20 @@ Stream (server-sent events): each event is "data: <json>\\n\\n".
 Errors before the stream starts are normal HTTP errors:
 - 404: no such refund request in this session. The reply is the same when it
   belongs to another session.
-- 409: /chat was called while a refund request is still pending.
+- 409: a refund request still waits for its decision, or for the reply to it. Or
+  another reply of this session is still in progress.
 - 422: invalid body.
 - 429: rate limit.
+- 500: the server cannot read the state of the chat or save the decision.
 
 Decisions:
 - Approving checks the refund rules again, in the transaction that updates the
   order. Two sessions can ask for the same order: if it no longer qualifies,
   the request becomes rejected and the agent's reply says why.
 - A second decision never changes the status or refunds again. It sends
-  refund_request with the existing status. If the first stream broke off and
-  the graph is still paused, it resumes with the saved decision and streams
-  the reply. Then it sends done.
+  refund_request with the existing status, then the agent's reply again, in
+  case the first stream broke off. Once the chat has moved on, it sends only
+  the status. Then it sends done.
 """
 
 from typing import Annotated, Literal

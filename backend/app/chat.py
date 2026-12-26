@@ -1,24 +1,32 @@
-"""POST /chat. The event stream is described in app/schemas.py."""
+"""POST /chat and the refund decision. app/schemas.py describes the event stream."""
 
+import inspect
 import logging
 import re
 import time
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 from functools import lru_cache
 from threading import Lock
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
-from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.types import Command, StateSnapshot
 from starlette.background import BackgroundTask
 
+from app import refunds
 from app.agent import build_graph, chat_model
+from app.checkpoints import checkpointer
 from app.schemas import (
     ChatRequest,
+    DecisionRequest,
     DoneEvent,
     ErrorEvent,
+    RefundRequestEvent,
+    RefundRequestOut,
     Source,
     SourcesEvent,
     StreamEvent,
@@ -27,21 +35,24 @@ from app.schemas import (
 
 CHATS_PER_MINUTE = 20  # for all visitors together
 ERROR_MESSAGE = "Something went wrong. Please try again."
+WAITING_MESSAGE = "Your refund request now waits for a staff member to approve it."
+
+# Some models cite like this, and the page looks for [1].
+PLAIN_BRACKETS = str.maketrans("【】", "[]")
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-# Lost when the server restarts.
-checkpointer = InMemorySaver()
-
 # When each chat of the last minute started, oldest first.
 recent_chats: deque[float] = deque()
-recent_chats_lock = Lock()  # requests run in parallel threads
+# Sessions with a reply in progress. In memory is enough: there is one server.
+running: set[UUID] = set()
+lock = Lock()  # for both: requests run in parallel threads
 
 
 def rate_limit() -> None:
     now = time.monotonic()
-    with recent_chats_lock:
+    with lock:
         while recent_chats and recent_chats[0] <= now - 60:
             recent_chats.popleft()
         if len(recent_chats) >= CHATS_PER_MINUTE:
@@ -49,10 +60,48 @@ def rate_limit() -> None:
         recent_chats.append(now)
 
 
+def start_turn(session_id: UUID) -> None:
+    """One turn at a time: two would overwrite each other's saved state."""
+    with lock:
+        if session_id in running:
+            raise HTTPException(409, "A reply is still in progress.")
+        running.add(session_id)
+
+
+def end_turn(session_id: UUID) -> None:
+    with lock:
+        running.discard(session_id)
+
+
+@contextmanager
+def preparing(session_id: UUID) -> Iterator[None]:
+    """Start a turn, and end it again if the reply cannot start."""
+    start_turn(session_id)
+    try:
+        yield
+    except HTTPException:
+        end_turn(session_id)
+        raise
+    except Exception as error:
+        end_turn(session_id)
+        # Only the type: a database error can hold the session id.
+        logger.error("Chat could not start: %s", type(error).__name__)
+        raise HTTPException(500, ERROR_MESSAGE) from None
+
+
 @lru_cache
 def graph() -> CompiledStateGraph:
     """Built on the first chat, so the app starts without the chat settings."""
-    return build_graph(chat_model(), checkpointer)
+    return build_graph(chat_model(), checkpointer())
+
+
+def config_for(session_id: UUID) -> dict:
+    return {"configurable": {"thread_id": str(session_id)}}
+
+
+def open_refund(state: StateSnapshot) -> dict | None:
+    """The refund request whose turn is unfinished: no decision, or no reply to it."""
+    return state.values.get("refund") if state.next else None
 
 
 def cites_a_source(reply: str, source_count: int) -> bool:
@@ -60,44 +109,122 @@ def cites_a_source(reply: str, source_count: int) -> bool:
     return any(1 <= int(n) <= source_count for n in re.findall(r"\[(\d+)\]", reply))
 
 
-def reply_events(request: ChatRequest) -> Iterator[StreamEvent]:
-    """The events of one turn. The last one is always one done or one error."""
-    try:
-        agent = graph()
-        config = {"configurable": {"thread_id": str(request.session_id)}}
-        reply = ""
-        # "messages" mode yields the model's output piece by piece.
-        for message, metadata in agent.stream(
-            {"messages": [("user", request.message)]},
-            config,
-            stream_mode="messages",
-        ):
-            if metadata["langgraph_node"] == "answer" and message.text:
-                reply += message.text
-                yield TokenEvent(text=message.text)
+def run_graph(graph_input: dict | Command | None, session_id: UUID) -> Iterator[StreamEvent]:
+    """Run the graph until it finishes or pauses."""
+    agent = graph()
+    config = config_for(session_id)
+    reply = ""
+    last_step = None
+    # "messages" mode yields the model's output piece by piece. "exit" saves the
+    # state once, when the graph stops: at the end, at a pause, at an error, or when
+    # the visitor leaves (a half-written reply is then lost). Saving every step made
+    # each turn several seconds slower.
+    for message, metadata in agent.stream(
+        graph_input, config, stream_mode="messages", durability="exit"
+    ):
+        if metadata["langgraph_node"] == "answer" and message.text:
+            text = message.text.translate(PLAIN_BRACKETS)
+            # The model can write before and after a tool call.
+            if reply and metadata["langgraph_step"] != last_step:
+                text = "\n\n" + text
+            last_step = metadata["langgraph_step"]
+            reply += text
+            yield TokenEvent(text=text)
 
-        sources = agent.get_state(config).values["sources"]
-        if cites_a_source(reply, len(sources)):
-            yield SourcesEvent(sources=[Source(**source) for source in sources])
+    state = agent.get_state(config)
+    if cites_a_source(reply, len(state.values["sources"])):
+        yield SourcesEvent(sources=[Source(**s) for s in state.values["sources"]])
+    if state.interrupts:
+        refund = RefundRequestOut(**state.interrupts[0].value)
+        yield RefundRequestEvent(refund_request=refund)
+        # Models often say nothing before a tool call, so the text comes from here.
+        yield TokenEvent(text=f"\n\n{WAITING_MESSAGE}" if reply else WAITING_MESSAGE)
+
+
+def finish(
+    events: Iterator[StreamEvent], session_id: UUID
+) -> Generator[StreamEvent]:
+    """Add the last event, always one done or one error, and end the turn."""
+    try:
+        yield from events
+    except GeneratorExit:  # the visitor left in the middle
+        end_turn(session_id)
+        raise
     except Exception as error:
         # Only the type is logged: a provider's error message can hold the
         # account id or the visitor's text.
         logger.error("Chat failed: %s", type(error).__name__)
+        end_turn(session_id)
         yield ErrorEvent(message=ERROR_MESSAGE)
     else:
+        # Before the last event, so that the next message is never refused.
+        end_turn(session_id)
         yield DoneEvent()
 
 
-# A plain def: search() and the model calls block, so FastAPI must run them in a
-# thread. It does the same for the plain generator below.
-@router.post("/chat", dependencies=[Depends(rate_limit)])
-def chat(request: ChatRequest) -> StreamingResponse:
-    events = (f"data: {e.model_dump_json()}\n\n" for e in reply_events(request))
+def reply_events(request: ChatRequest) -> Generator[StreamEvent]:
+    turn = {"messages": [("user", request.message)], "refund": None}
+    return finish(run_graph(turn, request.session_id), request.session_id)
+
+
+def decision_events(
+    decision: refunds.Decision, session_id: UUID
+) -> Iterator[StreamEvent]:
+    yield RefundRequestEvent(refund_request=decision.request)
+    state = graph().get_state(config_for(session_id))
+    refund = state.values.get("refund")
+    if refund is None or refund["id"] != str(decision.request.id):
+        return  # the chat has moved on
+    if state.next == ("approval",):  # paused: it has no decision yet
+        outcome = {"status": decision.request.status, "message": decision.message}
+        yield from run_graph(Command(resume=outcome), session_id)
+    elif state.next:  # the graph has the decision, but writing the reply failed
+        yield from run_graph(None, session_id)  # None: go on from the last step
+    else:  # the reply is saved, but the visitor may have missed it
+        yield TokenEvent(text=state.values["messages"][-1].text)
+
+
+def event_stream(
+    events: Generator[StreamEvent], session_id: UUID
+) -> StreamingResponse:
+    lines = (f"data: {e.model_dump_json()}\n\n" for e in events)
+
     # If the visitor disconnects mid-reply, the generator stays open until Python
     # collects it, maybe on the event loop thread. Closing it waits for the model,
     # so that would freeze the server. This closes it in a worker thread instead.
+    def close() -> None:
+        # Closing a generator that never started skips its code, end_turn() too.
+        never_started = inspect.getgeneratorstate(events) == inspect.GEN_CREATED
+        lines.close()
+        events.close()
+        if never_started:
+            end_turn(session_id)
+
     return StreamingResponse(
-        events,
-        media_type="text/event-stream",
-        background=BackgroundTask(events.close),
+        lines, media_type="text/event-stream", background=BackgroundTask(close)
+    )
+
+
+# Plain defs: the database and the model calls block, so FastAPI must run them in
+# a thread. It does the same for the plain generators above.
+@router.post("/chat", dependencies=[Depends(rate_limit)])
+def chat(request: ChatRequest) -> StreamingResponse:
+    session_id = request.session_id
+    with preparing(session_id):
+        if open_refund(graph().get_state(config_for(session_id))):
+            raise HTTPException(409, "A refund request is still waiting for a decision.")
+    return event_stream(reply_events(request), session_id)
+
+
+@router.post("/refund-requests/{request_id}/decision")
+def decide_refund(request_id: UUID, request: DecisionRequest) -> StreamingResponse:
+    session_id = request.session_id
+    with preparing(session_id):
+        # Saved before the graph resumes. If the reply then fails, the decision
+        # stands, and sending it again only fetches the reply.
+        decision = refunds.decide(request_id, session_id, request.decision)
+        if decision is None:
+            raise HTTPException(404, "There is no such refund request.")
+    return event_stream(
+        finish(decision_events(decision, session_id), session_id), session_id
     )

@@ -3,7 +3,8 @@
 Python, `uv`, FastAPI, LangGraph. Agent logic is LangGraph only.
 
 - `app/`: FastAPI app and agent graph.
-- `app/agent.py`: the graph, the prompt and the chat model. `app/chat.py`: `POST /chat`, the event stream and the rate limit.
+- `app/agent.py`: the graph, the prompt and the chat model. `app/tools.py`: the tools the model can call. `app/refunds.py`: the refund rules and decisions.
+- `app/chat.py`: `POST /chat`, the refund decision, the event stream and the rate limit. `app/checkpoints.py`: saves chats in Postgres.
 - `app/models.py`: our tables. `migrations/`: Alembic migrations for them.
 - `app/schemas.py`: the API contract, with the stream and error rules.
 - `tests/`: tests. Tests of our tables start their own temporary Postgres. Only the search tests use `DATABASE_URL`.
@@ -23,5 +24,5 @@ Run in `backend/`, inside `nix develop`.
 - `uv run --env-file .env alembic revision --autogenerate -m "what changed"`: write a migration after changing `app/models.py`. Read it before running it: Alembic misses CHECK constraints and sees a rename as a drop and an add.
 - `uv run --env-file .env python -m app.seed`: reset the demo orders. Run the migrations first. Deletes all orders and refund requests.
 - `uv run --env-file .env --group ingest python -m app.ingest`: replace the document chunks. Laptop only.
-- `POST /chat` needs `DATABASE_URL` and at least one chat provider (see `.env.example`). Chat history is in memory, so a restart loses it.
+- `POST /chat` needs `DATABASE_URL` and at least one chat provider (see `.env.example`). Create the chat state tables once per database: `uv run --env-file .env python -m app.checkpoints`.
 - The health endpoint works without a `.env`. Search, seeding and ingestion need `DATABASE_URL`: copy `.env.example` to `.env` and add `--env-file .env` after `uv run`. Without it, the retrieval tests are skipped.

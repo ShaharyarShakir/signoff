@@ -7,11 +7,15 @@ from uuid import uuid4
 
 import httpx2
 import pytest
-from langgraph.checkpoint.memory import InMemorySaver
-from pydantic import BaseModel
 
-from app import agent
-from tests.test_chat import assert_generic_error, clean, send, types  # noqa: F401
+from app import agent, chat
+from tests.test_chat import (  # noqa: F401
+    assert_generic_error,
+    clean,
+    client,
+    send,
+    types,
+)
 
 VARIABLES = {
     "CLOUDFLARE_ACCOUNT_ID": "account-123",
@@ -33,7 +37,7 @@ TOOL_CALL = {
             "index": 0,
             "id": "call-1",
             "type": "function",
-            "function": {"name": "LookUp", "arguments": '{"order_id": 1}'},
+            "function": {"name": "lookup_order", "arguments": '{"order_id": 1}'},
         }
     ]
 }
@@ -189,13 +193,15 @@ def test_if_no_provider_sends_text_there_is_one_error(providers):
 
 
 def test_a_tool_call_without_text_is_a_reply(providers):
-    """Step 4 pauses for approval like this, so the chat must end with done."""
-    providers.replies = {CLOUDFLARE: lambda: stream(ROLE, TOOL_CALL)}
+    """Then the next provider is not asked."""
+    replies = iter([stream(ROLE, TOOL_CALL), stream(ROLE, text("Which email?"))])
+    providers.replies = {CLOUDFLARE: lambda: next(replies)}
 
     events = send()
 
-    assert hosts(providers) == [CLOUDFLARE]
-    assert types(events) == ["done"]
+    # Once for the tool call, and once with its result.
+    assert hosts(providers) == [CLOUDFLARE, CLOUDFLARE]
+    assert types(events) == ["token", "done"]
 
 
 @pytest.mark.parametrize(
@@ -225,10 +231,11 @@ def test_without_any_provider_the_log_says_why(providers, monkeypatch, caplog):
     for name in VARIABLES:
         monkeypatch.delenv(name)
 
-    events = send()
+    body = {"session_id": str(uuid4()), "message": "hi"}
+    response = client.post("/chat", json=body)
 
-    assert types(events) == ["error"]
-    assert_generic_error(events)
+    assert response.status_code == 500
+    assert response.json() == {"detail": chat.ERROR_MESSAGE}
     assert "No chat provider is set" in caplog.text
 
 
@@ -246,24 +253,42 @@ def test_the_log_names_the_provider_and_nothing_private(providers, caplog):
         assert private not in caplog.text
 
 
-def test_tools_can_be_bound_to_every_provider(providers):
-    """Step 4 needs this."""
+def broken_call() -> dict:
+    call = TOOL_CALL["tool_calls"][0]
+    function = {"name": "lookup_order", "arguments": "order 1"}
+    return {"tool_calls": [call | {"function": function}]}
 
-    class LookUp(BaseModel):
-        """Look up an order."""
 
-        order_id: int
+def test_a_broken_tool_call_goes_to_the_next_provider(providers):
+    providers.replies = {
+        CLOUDFLARE: lambda: stream(ROLE, broken_call()),
+        GROQ: lambda: stream(ROLE, text("Hello.")),
+    }
 
-    providers.replies = {CLOUDFLARE: down, GROQ: lambda: stream(ROLE, TOOL_CALL)}
-    models = [(name, model.bind_tools([LookUp])) for name, model in agent.chat_model()]
-    graph = agent.build_graph(models, InMemorySaver())
-
-    state = graph.invoke(
-        {"messages": [("user", "where is order 1?")]},
-        {"configurable": {"thread_id": "a"}},
-    )
-
-    assert state["messages"][-1].tool_calls[0]["args"] == {"order_id": 1}
+    assert types(send()) == ["token", "done"]
     assert hosts(providers) == [CLOUDFLARE, GROQ]
+
+
+def test_a_broken_tool_call_after_text_does_not_spoil_the_next_turn(providers):
+    session_id = str(uuid4())
+    providers.replies = {CLOUDFLARE: lambda: stream(text("One moment."), broken_call())}
+    assert types(send("hi", session_id)) == ["token", "error"]
+
+    providers.replies = {CLOUDFLARE: lambda: stream(ROLE, text("Hello."))}
+    assert types(send("hi again", session_id)) == ["token", "done"]
+    messages = json.loads(providers.requests[-1].content)["messages"]
+    assert [m["role"] for m in messages] == ["system", "user", "user"]
+
+
+def test_every_provider_gets_the_tools_without_the_session(providers):
+    providers.replies = {CLOUDFLARE: down, GROQ: down, OPENROUTER: down}
+
+    send()
+
+    assert hosts(providers) == [CLOUDFLARE, GROQ, OPENROUTER]
     for request in providers.requests:
-        assert json.loads(request.content)["tools"][0]["function"]["name"] == "LookUp"
+        tools = [t["function"] for t in json.loads(request.content)["tools"]]
+        assert {t["name"]: set(t["parameters"]["properties"]) for t in tools} == {
+            "lookup_order": {"order_id", "email"},
+            "request_refund": {"order_id", "email", "reason"},
+        }
