@@ -4,7 +4,7 @@
 
 Steps 0, 1, 2, deployment rules and parallel setup: merged.
 
-API and database contract (before steps 3 and 5): PR open for review from `api-and-db-contract`. Next: steps 3 and 5, in parallel.
+API and database contract (before steps 3 and 5): merged (#6). Next: steps 3 and 5, in parallel.
 
 ## Decisions
 
