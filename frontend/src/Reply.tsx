@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Sources } from './Sources'
 import { toBlocks, toParts } from './replyText'
 import type { Source } from './types'
@@ -14,15 +14,18 @@ export function Reply({ text, sources }: { text: string; sources: Source[] }) {
       // Sources arrive after the text. A number without a source is not shown.
       if (!sources[part.number - 1]) return null
       return (
-        <button
-          key={index}
-          type="button"
-          aria-label={`Show source ${part.number}`}
-          onClick={() => setSourcesOpen(true)}
-          className="ml-1 inline-grid size-5 cursor-pointer place-items-center rounded-full bg-white align-text-top text-xs font-semibold text-muted hover:text-ink"
-        >
-          {part.number}
-        </button>
+        <Fragment key={index}>
+          {/* This space does not break, so the number stays with its word. */}
+          {'\u00a0'}
+          <button
+            type="button"
+            aria-label={`Show source ${part.number}`}
+            onClick={() => setSourcesOpen(true)}
+            className="inline-grid size-5 cursor-pointer place-items-center rounded-full bg-white align-text-top text-xs font-semibold text-muted hover:text-ink"
+          >
+            {part.number}
+          </button>
+        </Fragment>
       )
     })
   }
