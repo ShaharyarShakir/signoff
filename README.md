@@ -49,7 +49,7 @@ Order 1001 can be refunded only once. To reset the orders of a local copy, run `
 - **Refunds that wait for a person.** The agent can only ask for a refund. The chat pauses until someone approves or rejects it in the staff panel.
 - **Rules in code, not in the prompt.** An order must be delivered, within 30 days, not a sale item and not already refunded. The rules are checked at the request and again at the approval.
 
-This is a demo: there is no staff login. Each visitor plays both customer and staff, and can only decide on refunds from their own chat.
+This is a demo: on the public page, each visitor plays both customer and staff, and can only decide on refunds from their own chat. The backend already has staff logins, but the dashboards that use them are not built yet.
 
 ## How it works
 
@@ -72,6 +72,7 @@ flowchart LR
 
 - **Search** merges vector and full-text results, so it finds both similar meanings and exact words.
 - **Shops** are kept apart twice: every query filters by shop, and Postgres row-level security hides the rows of other shops even if a query forgets to. The server sets the shop, never the model or the request. For now, every visitor gets the first of two demo shops.
+- **Staff logins** use a cookie that scripts cannot read. The database keeps only a hash of it, and an Argon2 hash of the password. The role and the shop come from the database on every request, so a logout works at once.
 - **Chat state** is saved in Postgres, so a chat that waits for approval survives a restart.
 - **Chat models** are tried in order: Cloudflare Workers AI, Groq, OpenRouter. If one fails before it has written anything, the next one answers.
 - **Tracing** with Langfuse is optional. It shows the time and tokens of each step. Messages and replies are sent to Langfuse, but email addresses and session ids are hidden first.
@@ -122,6 +123,12 @@ The app itself uses a role that sees only one shop at a time. Give it a password
 
 ```sql
 ALTER ROLE signoff_app WITH LOGIN PASSWORD 'a long random password';
+```
+
+To try the staff endpoints, create an account. It asks for a password:
+
+```sh
+uv run --env-file .env python -m app.accounts you@example.com --shop kettle-and-co
 ```
 
 **4. Start the API** on http://localhost:8000.
@@ -198,6 +205,7 @@ It takes about two minutes. Add `-v` to see every reply.
 | Evals (30 cases) | Done |
 | Tracing with Langfuse | Done |
 | Version 2: separate data per shop | Done |
+| Version 2: staff logins and roles | In review |
 
 ## Known limits
 
