@@ -12,12 +12,12 @@ type Props = {
 
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 
-const buttonStyle = 'flex-1 border-2 bg-white px-3 py-1.5 font-semibold disabled:opacity-50 lg:py-2'
+const buttonStyle = 'flex-1 rounded-md border-2 px-3 py-1.5 font-semibold disabled:opacity-50 lg:py-2'
 
 export function Receipt({ request, awaitingReply, busy, onDecide }: Props) {
   return (
     <div className="torn mx-auto mt-2 max-w-sm bg-white px-4 pt-3 pb-4 font-mono text-xs text-ink lg:mt-4 lg:pt-5 lg:pb-6 lg:text-sm">
-      <h3 className="border-b border-dashed border-slate-400 pb-2 text-center font-semibold">
+      <h3 className="border-b border-dashed border-leaf pb-2 text-center font-semibold">
         KETTLE &amp; CO
         <span className="max-lg:hidden">
           <br />
@@ -32,7 +32,7 @@ export function Receipt({ request, awaitingReply, busy, onDecide }: Props) {
         <dt>Reason</dt>
         <dd className="max-h-12 overflow-y-auto text-right break-words lg:max-h-32">{request.reason}</dd>
       </dl>
-      <dl className="mt-2 flex justify-between border-t border-dashed border-slate-400 pt-2 text-base font-semibold lg:text-lg">
+      <dl className="mt-2 flex justify-between border-t border-dashed border-leaf pt-2 text-base font-semibold lg:text-lg">
         <dt>REFUND</dt>
         <dd>{money.format(request.total_cents / 100)}</dd>
       </dl>
@@ -44,7 +44,7 @@ export function Receipt({ request, awaitingReply, busy, onDecide }: Props) {
         ) : (
           <span
             className={`inline-block -rotate-6 rounded border-4 border-double px-4 py-0.5 text-xl font-semibold tracking-widest uppercase ${
-              request.status === 'approved' ? 'border-green-800 text-green-800' : 'border-red-700 text-red-700'
+              request.status === 'approved' ? 'border-green text-green' : 'border-red text-red'
             }`}
           >
             {request.status}
@@ -56,7 +56,7 @@ export function Receipt({ request, awaitingReply, busy, onDecide }: Props) {
         <div className="flex gap-3">
           <button
             type="button"
-            className={`${buttonStyle} border-green-800 text-green-800`}
+            className={`${buttonStyle} border-green bg-green text-white`}
             disabled={busy}
             onClick={() => onDecide('approve')}
           >
@@ -64,7 +64,7 @@ export function Receipt({ request, awaitingReply, busy, onDecide }: Props) {
           </button>
           <button
             type="button"
-            className={`${buttonStyle} border-red-700 text-red-700`}
+            className={`${buttonStyle} border-green text-green`}
             disabled={busy}
             onClick={() => onDecide('reject')}
           >
@@ -77,7 +77,7 @@ export function Receipt({ request, awaitingReply, busy, onDecide }: Props) {
       {request.status !== 'pending' && awaitingReply && (
         <button
           type="button"
-          className={`${buttonStyle} mt-3 w-full border-ink`}
+          className={`${buttonStyle} mt-3 w-full border-green text-green`}
           disabled={busy}
           onClick={() => onDecide(request.status === 'approved' ? 'approve' : 'reject')}
         >
