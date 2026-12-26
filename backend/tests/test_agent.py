@@ -31,7 +31,7 @@ def model(monkeypatch):
 
 @pytest.fixture
 def ask(model):
-    graph = agent.build_graph(model, InMemorySaver())
+    graph = agent.build_graph([("Fake", model)], InMemorySaver())
 
     def ask(session: str, message: str) -> dict:
         return graph.invoke(

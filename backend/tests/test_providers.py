@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import httpx2
 import pytest
+from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel
 
 from app import agent
@@ -26,6 +27,16 @@ GROQ = "api.groq.com"
 OPENROUTER = "openrouter.ai"
 
 # The pieces of a streamed reply.
+TOOL_CALL = {
+    "tool_calls": [
+        {
+            "index": 0,
+            "id": "call-1",
+            "type": "function",
+            "function": {"name": "LookUp", "arguments": '{"order_id": 1}'},
+        }
+    ]
+}
 ROLE = {"role": "assistant", "content": ""}
 REASONING = {"content": "", "reasoning": "secret thoughts", "reasoning_content": "hm"}
 ERROR = {"error": {"message": "overloaded for account-123", "code": 502}}
@@ -76,7 +87,7 @@ def providers(monkeypatch):
 
     client = httpx2.Client(transport=httpx2.MockTransport(handle))
     monkeypatch.setattr(
-        agent, "ProviderModel", partial(agent.ProviderModel, http_client=client)
+        agent, "ChatOpenAI", partial(agent.ChatOpenAI, http_client=client)
     )
     return Providers
 
@@ -113,7 +124,7 @@ def test_each_provider_is_tried_once_in_order_with_its_settings(providers):
         "Bearer groq-secret",
         "Bearer openrouter-secret",
     ]
-    for model in [agent.chat_model().runnable, *agent.chat_model().fallbacks]:
+    for _, model in agent.chat_model():
         assert model.request_timeout == 20
 
 
@@ -152,13 +163,39 @@ def test_a_failure_after_the_first_text_does_not_start_another_answer(providers)
     assert_generic_error(events)
 
 
-def test_a_reply_without_text_is_an_error(providers):
-    providers.replies = {CLOUDFLARE: lambda: stream(ROLE, REASONING)}
+def test_the_next_provider_answers_if_one_sends_no_text(providers, caplog):
+    providers.replies = {
+        CLOUDFLARE: lambda: stream(ROLE, REASONING),
+        GROQ: lambda: stream(ROLE, text("Hello.")),
+    }
 
     events = send()
 
+    assert hosts(providers) == [CLOUDFLARE, GROQ]
+    assert answer(events) == "Hello."
+    assert types(events)[-1] == "done"
+    assert "Chat provider Cloudflare sent no text" in caplog.text
+
+
+def test_if_no_provider_sends_text_there_is_one_error(providers):
+    empty = lambda: stream(ROLE, REASONING)  # noqa: E731
+    providers.replies = {CLOUDFLARE: empty, GROQ: empty, OPENROUTER: empty}
+
+    events = send()
+
+    assert hosts(providers) == [CLOUDFLARE, GROQ, OPENROUTER]
     assert types(events) == ["error"]
     assert_generic_error(events)
+
+
+def test_a_tool_call_without_text_is_a_reply(providers):
+    """Step 4 pauses for approval like this, so the chat must end with done."""
+    providers.replies = {CLOUDFLARE: lambda: stream(ROLE, TOOL_CALL)}
+
+    events = send()
+
+    assert hosts(providers) == [CLOUDFLARE]
+    assert types(events) == ["done"]
 
 
 @pytest.mark.parametrize(
@@ -209,7 +246,7 @@ def test_the_log_names_the_provider_and_nothing_private(providers, caplog):
         assert private not in caplog.text
 
 
-def test_tools_can_be_bound_to_the_whole_chain(providers):
+def test_tools_can_be_bound_to_every_provider(providers):
     """Step 4 needs this."""
 
     class LookUp(BaseModel):
@@ -217,10 +254,16 @@ def test_tools_can_be_bound_to_the_whole_chain(providers):
 
         order_id: int
 
-    providers.replies = {CLOUDFLARE: down, GROQ: lambda: stream(text("ok"))}
+    providers.replies = {CLOUDFLARE: down, GROQ: lambda: stream(ROLE, TOOL_CALL)}
+    models = [(name, model.bind_tools([LookUp])) for name, model in agent.chat_model()]
+    graph = agent.build_graph(models, InMemorySaver())
 
-    reply = list(agent.chat_model().bind_tools([LookUp]).stream("hi"))
+    state = graph.invoke(
+        {"messages": [("user", "where is order 1?")]},
+        {"configurable": {"thread_id": "a"}},
+    )
 
-    assert "".join(chunk.text for chunk in reply) == "ok"
+    assert state["messages"][-1].tool_calls[0]["args"] == {"order_id": 1}
+    assert hosts(providers) == [CLOUDFLARE, GROQ]
     for request in providers.requests:
         assert json.loads(request.content)["tools"][0]["function"]["name"] == "LookUp"

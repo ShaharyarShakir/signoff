@@ -1,7 +1,12 @@
-from threading import Event
+import gc
+import socket
+import time
+from threading import Event, Thread
 from uuid import uuid4
 
+import httpx2
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessageChunk
@@ -29,7 +34,7 @@ def clean(monkeypatch):
 
 
 def use(monkeypatch, model):
-    monkeypatch.setattr(chat, "chat_model", lambda: model)
+    monkeypatch.setattr(chat, "chat_model", lambda: [("Fake", model)])
     return model
 
 
@@ -118,6 +123,48 @@ def test_tokens_arrive_while_the_model_is_still_writing(monkeypatch):
     first_token_received.set()
     assert types(list(events)) == ["token", "done"]
     assert waited == [True]
+
+
+def test_a_disconnect_does_not_freeze_the_server(monkeypatch):
+    """Needs a real server: TestClient cannot disconnect in the middle."""
+    disconnected = Event()
+    finish = Event()
+
+    class SlowModel(GenericFakeChatModel):
+        def _stream(self, messages, stop=None, run_manager=None, **kwargs):
+            yield ChatGenerationChunk(message=AIMessageChunk(content="first "))
+            disconnected.wait(timeout=5)
+            yield ChatGenerationChunk(message=AIMessageChunk(content="second "))
+            finish.wait(timeout=5)  # still writing
+
+    async def collect_then_serve(scope, receive, send):
+        # Python's garbage collector may run on any thread. Make it run on the
+        # event loop, the worst case: there it must not find an open chat.
+        if scope["type"] == "http" and scope["path"] == "/health":
+            gc.collect()
+        await app(scope, receive, send)
+
+    use(monkeypatch, SlowModel(messages=iter([])))
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))  # any free port
+    url = f"http://127.0.0.1:{sock.getsockname()[1]}"
+    server = uvicorn.Server(uvicorn.Config(collect_then_serve, log_level="warning"))
+    thread = Thread(target=server.run, kwargs={"sockets": [sock]})
+    thread.start()
+    try:
+        body = {"session_id": str(uuid4()), "message": "hi"}
+        with httpx2.stream("POST", f"{url}/chat", json=body, timeout=5) as response:
+            assert "first" in next(response.iter_lines())
+        time.sleep(0.3)  # the server notices the disconnect
+        disconnected.set()
+        time.sleep(0.3)
+        assert httpx2.get(f"{url}/health", timeout=2).status_code == 200
+    finally:
+        disconnected.set()
+        finish.set()
+        server.should_exit = True
+        thread.join(timeout=10)
+        sock.close()
 
 
 @pytest.mark.parametrize(

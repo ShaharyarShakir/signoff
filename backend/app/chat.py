@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph.state import CompiledStateGraph
+from starlette.background import BackgroundTask
 
 from app.agent import build_graph, chat_model
 from app.schemas import (
@@ -75,8 +76,6 @@ def reply_events(request: ChatRequest) -> Iterator[StreamEvent]:
                 reply += message.text
                 yield TokenEvent(text=message.text)
 
-        if not reply.strip():
-            raise ValueError("The model sent no text")
         sources = agent.get_state(config).values["sources"]
         if cites_a_source(reply, len(sources)):
             yield SourcesEvent(sources=[Source(**source) for source in sources])
@@ -94,4 +93,11 @@ def reply_events(request: ChatRequest) -> Iterator[StreamEvent]:
 @router.post("/chat", dependencies=[Depends(rate_limit)])
 def chat(request: ChatRequest) -> StreamingResponse:
     events = (f"data: {e.model_dump_json()}\n\n" for e in reply_events(request))
-    return StreamingResponse(events, media_type="text/event-stream")
+    # If the visitor disconnects mid-reply, the generator stays open until Python
+    # collects it, maybe on the event loop thread. Closing it waits for the model,
+    # so that would freeze the server. This closes it in a worker thread instead.
+    return StreamingResponse(
+        events,
+        media_type="text/event-stream",
+        background=BackgroundTask(events.close),
+    )

@@ -5,12 +5,10 @@ START -> retrieve -> answer -> END
 
 import logging
 import os
-from collections.abc import Iterator
 from dataclasses import asdict
 
-from langchain_core.callbacks import BaseCallbackHandler
-from langchain_core.messages import SystemMessage
-from langchain_core.outputs import ChatGenerationChunk
+from langchain_core.language_models import LanguageModelInput
+from langchain_core.messages import AIMessageChunk, SystemMessage
 from langchain_core.runnables import Runnable
 from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -53,42 +51,12 @@ class State(MessagesState):
     sources: list[dict[str, str]]
 
 
-class ProviderModel(ChatOpenAI):
-    """ChatOpenAI that holds back the chunks that have nothing to show yet.
-
-    Providers start a reply with chunks without text: the role, then maybe the
-    reasoning. with_fallbacks() stays with a provider as soon as it has one chunk,
-    so an error right after those would not reach the next provider.
-    """
-
-    def _stream(self, *args, **kwargs) -> Iterator[ChatGenerationChunk]:
-        held = None
-        started = False
-        for chunk in super()._stream(*args, **kwargs):
-            if not started:
-                held = chunk if held is None else held + chunk
-                if not (held.text or held.message.tool_call_chunks):
-                    continue
-                chunk, started = held, True
-            yield chunk
-        if not started and held is not None:
-            yield held  # the whole reply had no text
+# A provider's name for the log, and its model (maybe with tools bound to it).
+Providers = list[tuple[str, Runnable[LanguageModelInput, AIMessageChunk]]]
 
 
-class LogFailure(BaseCallbackHandler):
-    """Logs which provider failed. Only the error type: messages can hold secrets."""
-
-    def __init__(self, provider: str) -> None:
-        self.provider = provider
-
-    def on_llm_error(self, error: BaseException, **kwargs) -> None:
-        logger.warning(
-            "Chat provider %s failed: %s", self.provider, type(error).__name__
-        )
-
-
-def chat_model() -> Runnable:
-    """The providers that have all their variables set, tried in this order.
+def chat_model() -> Providers:
+    """The providers that have all their variables set, in the order to try them.
 
     All three speak the OpenAI API, so one class covers them.
     """
@@ -110,15 +78,17 @@ def chat_model() -> Runnable:
         ),
     ]
     models = [
-        ProviderModel(
-            base_url=base_url,
-            api_key=api_key,
-            model=model,
-            max_tokens=MAX_REPLY_TOKENS,  # sent as max_completion_tokens
-            timeout=TIMEOUT_SECONDS,
-            max_retries=0,  # try the next provider instead
-            use_responses_api=False,  # all three offer Chat Completions
-            callbacks=[LogFailure(name)],
+        (
+            name,
+            ChatOpenAI(
+                base_url=base_url,
+                api_key=api_key,
+                model=model,
+                max_tokens=MAX_REPLY_TOKENS,  # sent as max_completion_tokens
+                timeout=TIMEOUT_SECONDS,
+                max_retries=0,  # try the next provider instead
+                use_responses_api=False,  # all three offer Chat Completions
+            ),
         )
         for name, base_url, api_key, model in providers
         if base_url and api_key and model
@@ -127,7 +97,7 @@ def chat_model() -> Runnable:
         message = "No chat provider is set. See backend/.env.example."
         logger.error(message)
         raise RuntimeError(message)
-    return models[0].with_fallbacks(models[1:])
+    return models
 
 
 def retrieve(state: State) -> dict:
@@ -136,7 +106,7 @@ def retrieve(state: State) -> dict:
 
 
 def build_graph(
-    model: Runnable, checkpointer: BaseCheckpointSaver
+    models: Providers, checkpointer: BaseCheckpointSaver
 ) -> CompiledStateGraph:
     def answer(state: State) -> dict:
         documents = "\n\n".join(
@@ -145,13 +115,26 @@ def build_graph(
         )
         # The documents go into this call only, not into the saved history.
         system = SystemMessage(PROMPT.format(documents=documents))
-        # stream(), not invoke(): it goes to the next provider only if one fails
-        # before its first chunk. After that the error is raised, because the
-        # visitor has seen part of the answer. invoke() would start it again.
-        reply = None
-        for chunk in model.stream([system, *state["messages"]]):
-            reply = chunk if reply is None else reply + chunk
-        return {"messages": [reply]}
+        messages = [system, *state["messages"]]
+        for name, model in models:
+            reply = None
+            try:
+                # The graph passes each chunk on to the visitor as it arrives.
+                for chunk in model.stream(messages):
+                    reply = chunk if reply is None else reply + chunk
+            except Exception as error:
+                # Only the type: a provider's message can hold the account id.
+                logger.warning(
+                    "Chat provider %s failed: %s", name, type(error).__name__
+                )
+                # The visitor has seen part of this answer, so no second one.
+                if reply is not None and reply.text.strip():
+                    raise
+                continue
+            if reply is not None and (reply.text.strip() or reply.tool_calls):
+                return {"messages": [reply]}
+            logger.warning("Chat provider %s sent no text", name)
+        raise RuntimeError("No chat provider answered")
 
     graph = StateGraph(State)
     graph.add_node("retrieve", retrieve)
