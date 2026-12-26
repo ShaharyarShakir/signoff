@@ -147,6 +147,7 @@ def test_a_disconnect_does_not_freeze_the_server(monkeypatch):
     use(monkeypatch, SlowModel(messages=iter([])))
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))  # any free port
+    sock.listen()  # connections wait until the server starts
     url = f"http://127.0.0.1:{sock.getsockname()[1]}"
     server = uvicorn.Server(uvicorn.Config(collect_then_serve, log_level="warning"))
     thread = Thread(target=server.run, kwargs={"sockets": [sock]})
