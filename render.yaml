@@ -1,0 +1,38 @@
+# The backend on Render. Setup steps: docs/deploy.md
+services:
+  - type: web
+    name: signoff-api
+    runtime: python
+    plan: free
+    region: ohio # next to the Neon database (us-east-2). Cannot be changed later
+    rootDir: backend # only changes in here start a deploy
+    buildCommand: uv sync --locked --no-dev
+    # One process: the rate limit and the lock per chat are kept in memory.
+    startCommand: uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      # The same versions as the dev shell.
+      - key: PYTHON_VERSION
+        value: 3.14.11
+      - key: UV_VERSION
+        value: 0.14.0
+      - key: CLOUDFLARE_MODEL
+        value: "@cf/zai-org/glm-4.7-flash"
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: OPENROUTER_MODEL
+        value: nvidia/nemotron-3.5-super-vl:free
+      # sync: false means that Render asks for the value once, when it is set up.
+      - key: FRONTEND_ORIGIN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false

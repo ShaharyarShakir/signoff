@@ -8,9 +8,10 @@ Steps 0, 1, 2, deployment rules, parallel setup and the API and database contrac
 - Step 5, frontend: merged (#8, redesign in #9). Its check, the full refund flow in the browser, passed with step 4's code.
 - Step 4, order lookup and refunds with approval: merged (#11).
 
-- Step 7, first part, embeddings on Cloudflare: in review.
+- Step 7, first part, embeddings on Cloudflare: merged (#14).
+- Step 7, second part, settings for Render and Netlify: in review.
 
-Next: the rest of step 7 (deploy), then step 6 (evals and Langfuse). The owner chose the live link first.
+Next: the owner's first deploy (`docs/deploy.md`) and the live tests, then step 6 (evals and Langfuse). The owner chose the live link first.
 
 ## Decisions
 
@@ -44,16 +45,18 @@ Next: the rest of step 7 (deploy), then step 6 (evals and Langfuse). The owner c
 - Step 5: the owner chose a shop page with a chat widget and a dark staff panel, in black and warm grey, with real product photos.
 - Version 2 idea (a chat widget that any shop can add, with its own documents) is parked until v1 is deployed.
 - Step 7: embeddings moved to Cloudflare. Peak memory fell from 458 to 231 MB (laptop: the server with 20 searches, and again with three real chats). With `cls` pooling its vectors equal the old local ones (cosine 1.0000). Its default, `mean`, does not match.
+- Step 7: Render runs in Ohio, next to the Neon database. In a rehearsal of its build and start commands on the laptop, the server used about 280 MB at its peak.
+- Step 7: Netlify builds with Node 24, not 26 as in the dev shell. Netlify installs pnpm with Corepack, which newer Node versions no longer include.
+- Step 7: the owner resets the demo orders by hand for now. A copy of the orders for each visitor may come after the deploy.
 - README: written before step 7, at the owner's request, and kept current in every PR from now on. Step 7 adds the live link, step 6 the eval scores.
 
 ## Before the deploy (step 7)
 
-- Run the migration, the seed, `python -m app.checkpoints` and `python -m app.ingest` once on the live database.
-- Order 1001 is the only order that can be refunded, and only once. Choose how the demo orders are reset.
+- Follow "First deploy" in `docs/deploy.md`: live database, Render, Netlify, compare.
 
 ## Open questions
 
-- The owner still has to add and sign in to the Netlify, Render and Neon MCP servers (`docs/deploy.md`).
+- The Render plugin and the Netlify MCP server are installed. The owner still has to sign in to both, and to decide on the Neon one.
 - Neon's docs advise against connecting its MCP server to a production database, even read-only. Accept this for demo data, or leave the Neon server out?
 
 - `nixos-unstable` has pnpm 12.9.0, but the latest release is 12.30.1. `uv` is current (0.14.0). Add an overlay for pnpm, or wait for nixpkgs?

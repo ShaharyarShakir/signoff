@@ -104,6 +104,10 @@ cd frontend && pnpm test && pnpm build
 
 The backend tests start their own temporary Postgres. Only the search tests use your database and Cloudflare, and they are skipped without `--env-file .env`.
 
+## Deploy
+
+`render.yaml` holds the backend's settings and `netlify.toml` the frontend's. Both deploy from `main`. The steps for the first deploy, and the command to reset the live demo orders, are in [docs/deploy.md](docs/deploy.md).
+
 ## Progress
 
 | Step | State |
@@ -112,7 +116,7 @@ The backend tests start their own temporary Postgres. Only the search tests use 
 | Chat with cited answers | Done |
 | Order lookup and refunds with approval | Done |
 | Shop page, chat and staff panel | Done |
-| Deploy to Netlify and Render | Next |
+| Deploy to Netlify and Render | Settings ready, first deploy next |
 | Evals (30 cases) and tracing with Langfuse | After the deploy |
 
 Eval scores and the live link will be added here when they exist.
