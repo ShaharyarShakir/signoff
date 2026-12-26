@@ -1,10 +1,44 @@
-# signoff
+<h1 align="center">signoff</h1>
 
-A demo support agent for a **fictional** online shop, Kettle & Co. It answers policy questions from the shop's documents and shows its sources, looks up orders, and issues (fake) refunds only after a person approves them.
+<p align="center">
+  A support agent that answers with sources, looks up orders,<br>
+  and issues refunds only after a person signs off.
+</p>
 
-**Live demo:** https://signoff-demo.netlify.app
+<p align="center">
+  <a href="https://signoff-demo.netlify.app"><img alt="Live demo status" src="https://img.shields.io/website?url=https%3A%2F%2Fsignoff-demo.netlify.app&label=live%20demo&up_message=online&down_message=offline&logo=netlify&logoColor=white"></a>
+  <a href="https://github.com/ShaharyarShakir/signoff/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/ShaharyarShakir/signoff/main"></a>
+  <img alt="Python 3.14" src="https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white">
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-20232A?logo=react&logoColor=white">
+  <img alt="LangGraph agent" src="https://img.shields.io/badge/agent-LangGraph-1C3C3C?logo=langgraph&logoColor=white">
+</p>
 
-The backend sleeps when nobody uses it, so the first message can take about a minute. If order 1001 was already refunded, the demo orders need a reset.
+<p align="center">
+  <a href="https://signoff-demo.netlify.app"><b>Open the live demo</b></a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#tech-stack">Tech stack</a> ·
+  <a href="#run-it-locally">Run it locally</a>
+</p>
+
+<a href="https://signoff-demo.netlify.app"><img src="docs/images/demo.webp" alt="The shop page. The chat answers a question about returns and lists three source documents. The staff panel on the right says that no refund is waiting."></a>
+
+signoff is a demo for a **fictional** online shop, Kettle & Co. The shop, orders and refunds are not real.
+
+> [!NOTE]
+> The backend sleeps when nobody uses it, so the first message can take about a minute. If order 1001 was already refunded, the demo orders need a reset.
+
+## Try it
+
+Open the [live demo](https://signoff-demo.netlify.app) and ask:
+
+| Ask | What should happen |
+|---|---|
+| How long do I have to return an item? | 30 days, with the source |
+| Where is order 1004? My email is dee@example.com | Shipped, not delivered yet |
+| Refund order 1001, ana@example.com, it is too small | Waits for approval in the staff panel |
+| Refund order 1002, ben@example.com, I changed my mind | Refused: delivered more than 30 days ago |
+
+Order 1001 can be refunded only once. To reset the orders of a local copy, run `uv run --env-file .env python -m app.seed` again in `backend/`. This deletes all orders and refund requests first.
 
 ## What it does
 
@@ -38,12 +72,19 @@ flowchart LR
 - **Chat state** is saved in Postgres, so a chat that waits for approval survives a restart.
 - **Chat models** are tried in order: Cloudflare Workers AI, Groq, OpenRouter. If one fails before it has written anything, the next one answers.
 
+## Tech stack
+
 | Part | Built with |
 |---|---|
-| Backend | Python, FastAPI, LangGraph, SQLAlchemy, Alembic |
-| Frontend | React, TypeScript, Vite, TanStack Router and Query, Tailwind |
-| Database | Neon Postgres with `pgvector` |
-| Documents | Docling (PDF and DOCX to Markdown), LlamaIndex, `bge-small-en-v1.5` embeddings on Cloudflare Workers AI |
+| Backend | ![Python 3.14](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white) ![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?logo=langgraph&logoColor=white) ![SQLAlchemy 2.0](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00?logo=sqlalchemy&logoColor=white) ![Alembic](https://img.shields.io/badge/Alembic-6BA81E) |
+| Frontend | ![React 19](https://img.shields.io/badge/React-19-20232A?logo=react&logoColor=white) ![TypeScript 7](https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white) ![Vite 8](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white) ![TanStack Router and Query](https://img.shields.io/badge/TanStack_Router_and_Query-2B2B28?logo=tanstack&logoColor=white) ![Tailwind CSS 4](https://img.shields.io/badge/Tailwind_CSS-4-0B7285?logo=tailwindcss&logoColor=white) |
+| Database | ![Neon Postgres](https://img.shields.io/badge/Neon_Postgres-336791?logo=postgresql&logoColor=white) ![pgvector](https://img.shields.io/badge/pgvector-336791) |
+| Document search | ![LlamaIndex](https://img.shields.io/badge/LlamaIndex-2B2B28) ![Docling](https://img.shields.io/badge/Docling-2B2B28) ![bge-small embeddings](https://img.shields.io/badge/bge--small_embeddings-2B2B28) |
+| Models | ![Cloudflare Workers AI](https://img.shields.io/badge/Cloudflare_Workers_AI-C2570C?logo=cloudflareworkers&logoColor=white) ![Groq](https://img.shields.io/badge/Groq-2B2B28) ![OpenRouter](https://img.shields.io/badge/OpenRouter-2B2B28) |
+| Hosting | ![Netlify](https://img.shields.io/badge/Netlify-05746E?logo=netlify&logoColor=white) ![Render](https://img.shields.io/badge/Render-1D1D1B?logo=render&logoColor=white) |
+| Tooling | ![Nix](https://img.shields.io/badge/Nix-4A6FA5?logo=nixos&logoColor=white) ![uv](https://img.shields.io/badge/uv-6B2FA0?logo=uv&logoColor=white) ![pnpm](https://img.shields.io/badge/pnpm-B45309?logo=pnpm&logoColor=white) |
+
+Docling turns the PDF and DOCX files into Markdown. LlamaIndex splits and searches them. LangGraph runs the agent.
 
 ## Run it locally
 
@@ -85,17 +126,6 @@ cd frontend
 pnpm install
 pnpm dev
 ```
-
-## Try it
-
-| Ask | What should happen |
-|---|---|
-| How long do I have to return an item? | 30 days, with the source |
-| Where is order 1004? My email is dee@example.com | Shipped, not delivered yet |
-| Refund order 1001, ana@example.com, it is too small | Waits for approval in the staff panel |
-| Refund order 1002, ben@example.com, I changed my mind | Refused: delivered more than 30 days ago |
-
-Order 1001 can be refunded only once. To reset the demo orders, run `uv run --env-file .env python -m app.seed` again. This deletes all orders and refund requests first.
 
 ## Tests
 
