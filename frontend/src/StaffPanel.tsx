@@ -14,7 +14,7 @@ export function StaffPanel({ chat, onDecide }: Props) {
     // On a phone there is no room for an empty desk: it appears with a request.
     <aside
       aria-labelledby="staff-title"
-      className={`max-h-[65dvh] overflow-y-auto bg-desk p-3 lg:max-h-none lg:w-88 lg:shrink-0 lg:p-5 ${
+      className={`max-h-[65dvh] overflow-y-auto bg-desk p-3 lg:max-h-none lg:w-88 lg:shrink-0 lg:p-5 max-lg:landscape:max-h-none max-lg:landscape:w-72 max-lg:landscape:shrink-0 ${
         refund ? '' : 'max-lg:hidden'
       }`}
     >

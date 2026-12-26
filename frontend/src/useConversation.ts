@@ -10,7 +10,7 @@ import type { DecisionRequest, RefundRequest, Source } from './types'
 // stays in memory: never shown, stored or logged.
 const sessionId = crypto.randomUUID()
 
-export type Message = {
+type Message = {
   from: 'you' | 'agent'
   text: string
   sources: Source[]

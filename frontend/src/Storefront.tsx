@@ -30,7 +30,7 @@ export function Storefront({ chatOpen }: { chatOpen: boolean }) {
           Good tools for small kitchens
         </h2>
         <p className="mt-2 max-w-md text-muted">
-          Standard shipping is $5, free over $50. Return unused items within 30 days, except sale items.
+          Standard shipping is $5, free over $50. Return unused items within 30 days of delivery, except sale items.
         </p>
         <ul className="mt-6 grid min-h-96 max-w-2xl flex-1 grid-cols-2 grid-rows-2 gap-3 lg:max-h-[44rem]">
           {products.map((product) => (

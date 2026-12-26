@@ -18,11 +18,7 @@ export function Receipt({ request, awaitingReply, busy, onDecide }: Props) {
   return (
     <div className="torn mx-auto mt-2 max-w-sm bg-white px-4 pt-3 pb-4 font-mono text-xs text-ink lg:mt-4 lg:pt-5 lg:pb-6 lg:text-sm">
       <h3 className="border-b border-dashed border-leaf pb-2 text-center font-semibold">
-        KETTLE &amp; CO
-        <span className="max-lg:hidden">
-          <br />
-        </span>{' '}
-        REFUND REQUEST
+        KETTLE &amp; CO <span className="lg:block">REFUND REQUEST</span>
       </h3>
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 lg:gap-y-1">
         <dt>Order</dt>
@@ -37,11 +33,8 @@ export function Receipt({ request, awaitingReply, busy, onDecide }: Props) {
         <dd>{money.format(request.total_cents / 100)}</dd>
       </dl>
 
-      {/* Always present, so that screen readers announce the change. */}
-      <p role="status" className="mt-2 text-center">
-        {request.status === 'pending' ? (
-          <span className="sr-only">Waiting for a decision</span>
-        ) : (
+      {request.status !== 'pending' && (
+        <p className="mt-2 text-center">
           <span
             className={`inline-block -rotate-6 rounded border-4 border-double px-4 py-0.5 text-xl font-semibold tracking-widest uppercase ${
               request.status === 'approved' ? 'border-green text-green' : 'border-red text-red'
@@ -49,11 +42,11 @@ export function Receipt({ request, awaitingReply, busy, onDecide }: Props) {
           >
             {request.status}
           </span>
-        )}
-      </p>
+        </p>
+      )}
 
       {request.status === 'pending' && (
-        <div className="flex gap-3">
+        <div className="mt-2 flex gap-3">
           <button
             type="button"
             className={`${buttonStyle} border-green bg-green text-white`}
