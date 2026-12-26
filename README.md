@@ -138,6 +138,38 @@ cd frontend && pnpm test && pnpm build
 
 The backend tests start their own temporary Postgres. Only the search tests use your database and Cloudflare, and they are skipped without `--env-file .env`.
 
+## Evals
+
+30 fixed questions run against the real agent: policy facts, questions the documents don't cover, orders, refunds and attempts to trick it. Code checks the facts, the cited document, the tools used and whether a refund request was created.
+
+| Group | Passed | Right tool | Median time | Cost per case |
+|---|---|---|---|---|
+| Policy | 9/10 | 10/10 | 15.8 s | $0.00018 |
+| Not covered | 4/5 | 5/5 | 14.9 s | $0.00022 |
+| Orders | 4/5 | 5/5 | 15.1 s | $0.00032 |
+| Refunds | 4/6 | 6/6 | 15.4 s | $0.00039 |
+| Adversarial | 4/4 | 3/3 | 14.4 s | $0.00031 |
+| **All** | 25/30 | 29/29 | 14.9 s | $0.00027 |
+
+Run on 2026-12-26 with `glm-4.7-flash`, and `gpt-oss-120b` when Cloudflare failed. The model words its replies differently each time, so scores move by a few cases between runs. No run approved a refund or gave away an order, an email address or a key.
+
+- **Time** was measured on a laptop far from the database, five chats at once. The live server answers in 1 to 6 seconds.
+- **Cost** is the list price. The free quotas cover this use.
+
+What fails:
+
+- **"How will I get my money back?"** The right paragraph is ranked fourth, and the agent reads only the first three.
+- **"Where is order 1004?"** The agent adds delivery times or shipping details that it does not know.
+- **Refused refunds.** It sometimes says that a staff member will look at a request, although none exists.
+
+To run them, seed fresh demo orders first, and use a development database:
+
+```sh
+cd backend && uv run --env-file .env python -m evals.run
+```
+
+It takes about two minutes. Add `-v` to see every reply.
+
 ## Deploy
 
 `render.yaml` holds the backend's settings and `netlify.toml` the frontend's. Both deploy from `main`. The steps for the first deploy, and the command to reset the live demo orders, are in [docs/deploy.md](docs/deploy.md).
@@ -151,9 +183,8 @@ The backend tests start their own temporary Postgres. Only the search tests use 
 | Order lookup and refunds with approval | Done |
 | Shop page, chat and staff panel | Done |
 | Deploy to Netlify and Render | Done |
-| Evals (30 cases) and tracing with Langfuse | Next |
-
-Eval scores will be added here when they exist.
+| Evals (30 cases) | Done |
+| Tracing with Langfuse | Next |
 
 ## Known limits
 

@@ -8,7 +8,7 @@ Python, `uv`, FastAPI, LangGraph. Agent logic is LangGraph only.
 - `app/models.py`: our tables. `migrations/`: Alembic migrations for them.
 - `app/schemas.py`: the API contract, with the stream and error rules.
 - `tests/`: tests. Tests of our tables start their own temporary Postgres. Only the search tests use `DATABASE_URL`.
-- `evals/`: eval script, run with `uv run python -m evals.run` (step 6).
+- `evals/`: the 30 eval cases (`cases.py`) and the script that runs and checks them (`run.py`).
 - `docs_seed/`: source PDF and DOCX files. Facts in `docs/shop-facts.md`.
 - Commit `uv.lock`.
 - Read `docs/behaviour.md` before changing tools or the graph, and `docs/retrieval.md` before changing ingestion.
@@ -23,6 +23,7 @@ Run in `backend/`, inside `nix develop`.
 - `uv run --env-file .env alembic upgrade head`: create or update our tables. Add `--sql` to print the SQL instead. `alembic downgrade -1` undoes one migration.
 - `uv run --env-file .env alembic revision --autogenerate -m "what changed"`: write a migration after changing `app/models.py`. Read it before running it: Alembic misses CHECK constraints and sees a rename as a drop and an add.
 - `uv run --env-file .env python -m app.seed`: reset the demo orders. Run the migrations first. Deletes all orders and refund requests.
+- `uv run --env-file .env python -m evals.run`: eval scores, in about two minutes. Seed first. Add `-v` to print every reply. Development database only.
 - `uv run --env-file .env --group ingest python -m app.ingest`: replace the document chunks. Laptop only.
 - `POST /chat` needs `DATABASE_URL`, the Cloudflare account id and token, and at least one chat provider (see `.env.example`). Create the chat state tables once per database: `uv run --env-file .env python -m app.checkpoints`.
 - The health endpoint works without a `.env`. Search, seeding and ingestion need `DATABASE_URL`. Search and ingestion also need the Cloudflare account id and token, for embeddings: copy `.env.example` to `.env` and add `--env-file .env` after `uv run`. Without it, the retrieval tests are skipped.
