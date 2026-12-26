@@ -49,14 +49,13 @@ The two must differ, and the second must be the main branch's host in the Neon c
 Then set up the live database. If the first command says that `orders` already exists, stop: there is an older table, so decide what to do with it first.
 
 ```sh
-live="uv run --env-file .env --env-file .env.live"
-${=live} alembic upgrade head &&
-${=live} python -m app.seed &&
-${=live} python -m app.checkpoints &&
-${=live} --group ingest python -m app.ingest
+uv run --env-file .env --env-file .env.live alembic upgrade head &&
+uv run --env-file .env --env-file .env.live python -m app.seed &&
+uv run --env-file .env --env-file .env.live python -m app.checkpoints &&
+uv run --env-file .env --env-file .env.live --group ingest python -m app.ingest
 ```
 
-The second file replaces the `DATABASE_URL` of the first. `${=live}` is zsh. In bash, write `$live`.
+The second file replaces the `DATABASE_URL` of the first.
 
 **2. Render.** New > Blueprint, connect this repo and choose `main`. Render reads `render.yaml` and asks for the values it does not contain:
 
