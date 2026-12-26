@@ -89,4 +89,4 @@ Read `docs/deploy.md` before any deploy work.
 | `docs/retrieval.md` | Documents, ingestion pipeline, Docling and memory limits |
 | `docs/shop-facts.md` | Seed facts and seed orders |
 | `docs/evals.md` | The 30 eval cases and what to report |
-| `docs/deploy.md` | MCP setup, checks after a merge, live tests, database changes. Definition of done: live URL, repo, results, what the owner can explain |
+| `docs/deploy.md` | MCP setup, first deploy, resetting the demo orders, checks after a merge, live tests, database changes. Definition of done: live URL, repo, results, what the owner can explain |

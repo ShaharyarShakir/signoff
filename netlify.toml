@@ -1,0 +1,9 @@
+# The frontend on Netlify. Setup steps: docs/deploy.md
+[build]
+  base = "frontend" # only changes in here start a deploy
+  command = "pnpm build"
+  publish = "dist" # inside base
+
+[build.environment]
+  # Node 24 still has Corepack, which installs the pnpm version in package.json.
+  NODE_VERSION = "24"
