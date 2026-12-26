@@ -1,3 +1,5 @@
+<p align="center"><img src="frontend/public/logo.svg" alt="" width="96"></p>
+
 <h1 align="center">signoff</h1>
 
 <p align="center">
@@ -20,7 +22,7 @@
   <a href="#run-it-locally">Run it locally</a>
 </p>
 
-<a href="https://signoff-demo.netlify.app"><img src="docs/images/demo.webp" alt="The shop page. The chat answers a question about returns and lists three source documents. The staff panel on the right says that no refund is waiting."></a>
+<a href="https://signoff-demo.netlify.app"><img src="docs/images/demo.webp" alt="The shop page. The chat answers questions about returns and the warranty, and names the documents it used. The staff panel on the right says that no refund is waiting."></a>
 
 signoff is a demo for a **fictional** online shop, Kettle & Co. The shop, orders and refunds are not real.
 

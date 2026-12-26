@@ -52,7 +52,7 @@ Next: step 6 (evals and Langfuse). The owner chose the live link first.
 - Step 7: the owner resets the demo orders by hand for now. A copy of the orders for each visitor may come after the deploy.
 - Step 7: live replies take 1 to 6 seconds, and the server used about 292 MB of 512 after the tests. The slow ones seen before came from the distance between the laptop and the database.
 - Step 7: for order 1004, the agent also guessed a delivery window from the shipping policy, without a source. Look at this in the evals.
-- README: written before step 7, at the owner's request, and kept current in every PR from now on. Step 7 adds the live link, step 6 the eval scores. After the deploy it got badges, a screenshot and a tech stack table. The project has no logo yet.
+- README: written before step 7, at the owner's request, and kept current in every PR from now on. Step 7 adds the live link, step 6 the eval scores. After the deploy it got badges, a screenshot and a tech stack table. The logo is `frontend/public/logo.svg`, a chat bubble with a check mark. The browser tab uses the same file.
 
 ## Open questions
 
