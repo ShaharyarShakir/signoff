@@ -162,8 +162,11 @@ def use_tools(state: State, config: RunnableConfig) -> dict:
         try:
             if call["name"] not in tools:
                 result = "There is no such tool."
-            elif refund and call["name"] == "request_refund":
-                result = "Not requested. Only one refund can be requested at a time."
+            elif call["name"] == "request_refund" and (refund or state.get("refund")):
+                result = (
+                    "Not requested: one refund per message. The customer can ask for "
+                    "the next one in a new message."
+                )
             else:
                 result = tools[call["name"]].invoke(call["args"], config)
         except ValidationError:
@@ -224,6 +227,9 @@ def build_graph(
                 # The graph passes each chunk on to the visitor as it arrives.
                 for chunk in model.stream(messages):
                     reply = chunk if reply is None else reply + chunk
+                # Saved in the history, it would make every later turn fail.
+                if reply is not None and reply.invalid_tool_calls:
+                    raise ValueError("The tool call is not valid JSON")
             except Exception as error:
                 # Only the type: a provider's message can hold the account id.
                 logger.warning(

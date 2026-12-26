@@ -8,8 +8,14 @@ from uuid import uuid4
 import httpx2
 import pytest
 
-from app import agent
-from tests.test_chat import assert_generic_error, clean, send, types  # noqa: F401
+from app import agent, chat
+from tests.test_chat import (  # noqa: F401
+    assert_generic_error,
+    clean,
+    client,
+    send,
+    types,
+)
 
 VARIABLES = {
     "CLOUDFLARE_ACCOUNT_ID": "account-123",
@@ -225,10 +231,11 @@ def test_without_any_provider_the_log_says_why(providers, monkeypatch, caplog):
     for name in VARIABLES:
         monkeypatch.delenv(name)
 
-    events = send()
+    body = {"session_id": str(uuid4()), "message": "hi"}
+    response = client.post("/chat", json=body)
 
-    assert types(events) == ["error"]
-    assert_generic_error(events)
+    assert response.status_code == 500
+    assert response.json() == {"detail": chat.ERROR_MESSAGE}
     assert "No chat provider is set" in caplog.text
 
 
@@ -244,6 +251,33 @@ def test_the_log_names_the_provider_and_nothing_private(providers, caplog):
         assert f"Chat provider {provider} failed: OpenAIAPIError" in caplog.text
     for private in ["account-123", "secret", session_id, "private question"]:
         assert private not in caplog.text
+
+
+def broken_call() -> dict:
+    call = TOOL_CALL["tool_calls"][0]
+    function = {"name": "lookup_order", "arguments": "order 1"}
+    return {"tool_calls": [call | {"function": function}]}
+
+
+def test_a_broken_tool_call_goes_to_the_next_provider(providers):
+    providers.replies = {
+        CLOUDFLARE: lambda: stream(ROLE, broken_call()),
+        GROQ: lambda: stream(ROLE, text("Hello.")),
+    }
+
+    assert types(send()) == ["token", "done"]
+    assert hosts(providers) == [CLOUDFLARE, GROQ]
+
+
+def test_a_broken_tool_call_after_text_does_not_spoil_the_next_turn(providers):
+    session_id = str(uuid4())
+    providers.replies = {CLOUDFLARE: lambda: stream(text("One moment."), broken_call())}
+    assert types(send("hi", session_id)) == ["token", "error"]
+
+    providers.replies = {CLOUDFLARE: lambda: stream(ROLE, text("Hello."))}
+    assert types(send("hi again", session_id)) == ["token", "done"]
+    messages = json.loads(providers.requests[-1].content)["messages"]
+    assert [m["role"] for m in messages] == ["system", "user", "user"]
 
 
 def test_every_provider_gets_the_tools_without_the_session(providers):

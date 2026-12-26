@@ -3,7 +3,7 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
@@ -190,9 +190,9 @@ def start_refund(monkeypatch, *replies) -> tuple[ScriptedModel, str, dict]:
     model = script(monkeypatch, [ask()], *replies)
     session = str(uuid4())
     events = send("Refund order 1001 please", session)
-    assert types(events) == ["token", "refund_request", "done"]
-    assert events[0].text == chat.WAITING_MESSAGE
-    return model, session, json.loads(events[1].refund_request.model_dump_json())
+    assert types(events) == ["refund_request", "token", "done"]
+    assert events[1].text == chat.WAITING_MESSAGE
+    return model, session, json.loads(events[0].refund_request.model_dump_json())
 
 
 def test_approval_refunds_once_and_survives_a_restart(shop, monkeypatch):
@@ -211,14 +211,15 @@ def test_approval_refunds_once_and_survives_a_restart(shop, monkeypatch):
     assert "approved the refund of $45.00" in model.calls[1][-1].text
     assert "First fact" not in model.calls[1][0].text  # nothing to cite
 
-    # A second approval changes nothing and does not ask the model again.
-    again = decide(request["id"], session)
-    assert [e["type"] for e in again] == ["refund_request", "done"]
-    assert again[0]["refund_request"]["status"] == "approved"
+    # A second approval changes nothing and does not ask the model again. It only
+    # repeats the reply, which the visitor may have missed.
+    assert decide(request["id"], session) == events
     assert len(model.calls) == 2
     assert request_statuses(shop) == ["approved"]
 
     assert types(send("thanks", session)) == ["token", "done"]  # the chat goes on
+    again = decide(request["id"], session)
+    assert [e["type"] for e in again] == ["refund_request", "done"]
 
 
 def test_a_rejection_refunds_nothing(shop, monkeypatch):
@@ -298,6 +299,60 @@ def test_a_visitor_who_leaves_does_not_block_the_session(shop, monkeypatch):
     assert chat.running == set()
 
 
+@pytest.mark.parametrize("path", ["chat", "decision"])
+def test_a_visitor_who_leaves_before_the_reply_starts(shop, monkeypatch, path):
+    if path == "chat":
+        script(monkeypatch, "Hi.")
+        session = str(uuid4())
+        body = chat.ChatRequest(session_id=session, message="hello")
+        response = chat.chat(body)
+    else:
+        _, session, request = start_refund(monkeypatch, "It is approved.")
+        body = chat.DecisionRequest(session_id=session, decision="approve")
+        response = chat.decide_refund(UUID(request["id"]), body)
+    assert len(chat.running) == 1
+
+    response.background.func()  # what the server runs after a disconnect
+
+    assert chat.running == set()
+    if path == "decision":
+        assert text_of(decide(request["id"], session)) == "It is approved."
+
+
+def test_only_one_refund_per_message(shop, monkeypatch):
+    model, session, request = start_refund(monkeypatch, [ask()], "Ask me again.", "Ok")
+
+    events = decide(request["id"], session, "reject")
+
+    assert [e["type"] for e in events] == ["refund_request", "token", "done"]
+    assert "one refund per message" in model.calls[2][-1].text
+    assert request_statuses(shop) == ["rejected"]
+    assert types(send("next one", session)) == ["token", "done"]
+
+
+@pytest.mark.parametrize("path", ["chat", "decision"])
+def test_a_database_error_is_hidden(shop, monkeypatch, caplog, path):
+    session = str(uuid4())
+
+    def broken(*args):
+        raise RuntimeError(f"cannot read {session}")
+
+    script(monkeypatch, "Hi.")
+    monkeypatch.setattr(refunds, "decide", broken)
+    monkeypatch.setattr(chat, "open_refund", broken)
+    if path == "chat":
+        body = {"session_id": session, "message": "hello"}
+        response = client.post("/chat", json=body)
+    else:
+        response = post_decision(str(uuid4()), session)
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": chat.ERROR_MESSAGE}
+    assert "RuntimeError" in caplog.text
+    assert session not in caplog.text
+    assert chat.running == set()
+
+
 # Tool calls
 
 
@@ -341,7 +396,7 @@ def test_a_broken_database_is_not_shown(shop, monkeypatch):
 def test_two_refund_calls_at_once_create_one_request(shop, monkeypatch):
     model = script(monkeypatch, [ask(), ask()], "Done.")
     session = str(uuid4())
-    [_, event, _] = send("refund twice", session)
+    [event, _, _] = send("refund twice", session)
     assert request_statuses(shop) == ["pending"]
 
     decide(event.refund_request.id, session)

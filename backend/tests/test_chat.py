@@ -77,6 +77,16 @@ def test_a_cited_reply_streams_tokens_then_sources_then_done(monkeypatch):
     assert events[-2].sources[1].text == "Second fact for returns?"
 
 
+def test_other_brackets_still_give_sources(monkeypatch):
+    replies(monkeypatch, "You have 30 days【1】.")
+
+    events = send()
+
+    text = "".join(e.text for e in events if e.type == "token")
+    assert text == "You have 30 days[1]."
+    assert types(events)[-2:] == ["sources", "done"]
+
+
 @pytest.mark.parametrize(
     "reply", ["The documents do not say.", "See [0].", "See [3].", "Item 1 [a]"]
 )
