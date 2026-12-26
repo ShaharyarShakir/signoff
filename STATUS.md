@@ -14,6 +14,25 @@ Steps 0, 1, 2, deployment rules, parallel setup and the API and database contrac
 
 Next: step 6 (evals and Langfuse). The owner chose the live link first.
 
+## Version 2
+
+The spec is in `docs/v2/spec.md`. Its step 0 is the audit of v1 below. No v2 code before the owner tags `v1.0`.
+
+Audit of v1 on 2026-12-26:
+
+| v1 part | State |
+|---|---|
+| Steps 1 to 5 | Done. 113 backend and 13 frontend tests pass |
+| Step 6, evals | In progress, on its own branch |
+| Step 6, Langfuse tracing | Missing |
+| Step 7, frontend | Live, on the newest commit |
+| Step 7, backend | Live, but still on the commit of #15. Render has auto-deploy on, yet recorded no event for later merges, so the prompt of #18 is not live |
+| Branch protection for `main` | Off |
+| Step 8, MCP server | Not built. It was a stretch goal, so it does not block `v1.0` |
+| The old name `countersign` | In no file. Only two folders of merged worktrees still have it |
+
+Before `v1.0`: merge the evals, add Langfuse, deploy the backend.
+
 ## Decisions
 
 - Step 0 changed no requirement. Sections moved as written.
@@ -45,7 +64,6 @@ Next: step 6 (evals and Langfuse). The owner chose the live link first.
 - Step 4: the Neon development branch has the new tables, the chat state tables and fresh demo orders.
 - Step 5: the owner chose a shop page with a chat widget and a dark staff panel, in black and warm grey, with real product photos.
 - Chat look: the prompt asks for short, plain sentences, and the page draws leftover Markdown and turns `[1]` into a small button. The sources are one line that opens, at the owner's request.
-- Version 2 idea (a chat widget that any shop can add, with its own documents) is parked until v1 is deployed.
 - Step 7: embeddings moved to Cloudflare. Peak memory fell from 458 to 231 MB (laptop: the server with 20 searches, and again with three real chats). With `cls` pooling its vectors equal the old local ones (cosine 1.0000). Its default, `mean`, does not match.
 - Step 7: Render runs in Ohio, next to the Neon database. In a rehearsal of its build and start commands on the laptop, the server used about 280 MB at its peak.
 - Step 7: Netlify builds with Node 24, not 26 as in the dev shell. Netlify installs pnpm with Corepack, which newer Node versions no longer include.
