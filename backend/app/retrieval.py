@@ -85,7 +85,7 @@ def fuse(rankings: list[list[str]]) -> list[str]:
     return sorted(points, key=points.__getitem__, reverse=True)
 
 
-def search(question: str, limit: int = 3) -> list[Chunk]:
+def search(question: str, limit: int = 4) -> list[Chunk]:
     candidates = 10
     by_meaning = vector_store().query(
         VectorStoreQuery(

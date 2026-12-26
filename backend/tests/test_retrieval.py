@@ -58,6 +58,7 @@ def test_embed_error_has_the_status_but_not_the_account_id(cloudflare):
         ("How long do I have to return something?", "returns-and-refunds.docx", "30 days"),
         ("Can I send back a sale item?", "returns-and-refunds.docx", "cannot be returned"),
         ("When will I get my money back?", "returns-and-refunds.docx", "5 to 7 business days"),
+        ("How will I get my money back?", "returns-and-refunds.docx", "original payment method"),
         ("What does express shipping cost?", "shipping.pdf", "$15"),
         ("When is shipping free?", "shipping.pdf", "$50"),
         ("Is my toaster under warranty?", "warranty.docx", "1 year"),

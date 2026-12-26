@@ -20,6 +20,8 @@ RETURN_DAYS = 30
 # The same reply for a wrong number and a wrong email, so nobody can find out
 # which orders exist.
 NO_MATCH = "No order matches that order number and email together."
+# Said outright, because models like to promise that somebody will look at it.
+NO_REQUEST = "No refund request was created. "
 
 
 @dataclass
@@ -74,6 +76,8 @@ def describe_order(order_id: int, email: str) -> str:
         if order is None:
             return NO_MATCH
         delivered = f", delivered on {order.delivered_on}" if order.delivered_on else ""
+        if order.status == "shipped":
+            delivered = ", not delivered yet. The arrival date and shipping method are not known"
         problem = refund_problem(order, _today(session))
         return (
             f"Order {order.id}: {order.item}, {dollars(order.total_cents)}. "
@@ -89,9 +93,9 @@ def request_refund(
     with Session(engine()) as session, session.begin():
         order = _find_order(session, order_id, email)
         if order is None:
-            return NO_MATCH
+            return NO_REQUEST + NO_MATCH
         if problem := refund_problem(order, _today(session)):
-            return problem
+            return NO_REQUEST + problem
         # A chat that waits for a decision takes no messages, so a request that
         # is still pending here belongs to a chat that broke off. Close it.
         session.execute(

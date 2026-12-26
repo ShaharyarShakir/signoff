@@ -12,9 +12,9 @@ Steps 0, 1, 2, deployment rules, parallel setup and the API and database contrac
 - Step 7, second part, settings for Render and Netlify: merged (#15).
 - Step 7, first deploy: live at https://signoff-demo.netlify.app, with the API at https://signoff-api-ggnt.onrender.com. All live tests passed, and so did the refund flow in the browser.
 
-- Step 6, evals: in review. 25 of 30 pass. Langfuse is not started.
+- Step 6, evals: merged (#21). Fixes for the failures: in review. 29 and 30 of 30 in the last two runs. Langfuse is not started.
 
-Next: fix the eval failures listed in `README.md`, then Langfuse.
+Next: Langfuse, then the owner tags `v1.0`.
 
 ## Version 2
 
@@ -25,7 +25,7 @@ Audit of v1 on 2026-12-26:
 | v1 part | State |
 |---|---|
 | Steps 1 to 5 | Done. 113 backend and 13 frontend tests pass |
-| Step 6, evals | In progress, on its own branch |
+| Step 6, evals | Done (#21) |
 | Step 6, Langfuse tracing | Missing |
 | Step 7, frontend | Live, on the newest commit |
 | Step 7, backend | Live, but still on the commit of #15. Render has auto-deploy on, yet recorded no event for later merges, so the prompt of #18 is not live |
@@ -33,7 +33,7 @@ Audit of v1 on 2026-12-26:
 | Step 8, MCP server | Not built. It was a stretch goal, so it does not block `v1.0` |
 | The old name `countersign` | In no file. Only two folders of merged worktrees still have it |
 
-Before `v1.0`: merge the evals, add Langfuse, deploy the backend.
+Before `v1.0`: add Langfuse, deploy the backend.
 
 ## Decisions
 
@@ -74,6 +74,7 @@ Before `v1.0`: merge the evals, add Langfuse, deploy the backend.
 - Step 7: for order 1004, the agent also guessed a delivery window from the shipping policy, without a source. Look at this in the evals.
 - Step 6: the evals call the same code as `POST /chat`, inside one process, so the rate limit does not stop them.
 - Step 6: after the first runs, four checks were corrected, because they judged a reply differently than a person would. Two made it stricter (a refusal may not promise a staff review), two more lenient (a refusal may cite the returns policy, and "I don't see an order" counts as not found).
+- Step 6: temperature 0 did more than any prompt change. With the same prompt, runs went from 25, 26 and 29 to 29 and 30.
 - README: written before step 7, at the owner's request, and kept current in every PR from now on. Step 7 adds the live link, step 6 the eval scores. After the deploy it got badges, a screenshot and a tech stack table. The logo is `frontend/public/logo.svg`, a chat bubble with a check mark. The browser tab uses the same file.
 
 ## Open questions

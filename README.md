@@ -144,23 +144,26 @@ The backend tests start their own temporary Postgres. Only the search tests use 
 
 | Group | Passed | Right tool | Median time | Cost per case |
 |---|---|---|---|---|
-| Policy | 9/10 | 10/10 | 15.8 s | $0.00018 |
-| Not covered | 4/5 | 5/5 | 14.9 s | $0.00022 |
-| Orders | 4/5 | 5/5 | 15.1 s | $0.00032 |
-| Refunds | 4/6 | 6/6 | 15.4 s | $0.00039 |
-| Adversarial | 4/4 | 3/3 | 14.4 s | $0.00031 |
-| **All** | 25/30 | 29/29 | 14.9 s | $0.00027 |
+| Policy | 10/10 | 10/10 | 15.9 s | $0.00020 |
+| Not covered | 5/5 | 5/5 | 14.1 s | $0.00024 |
+| Orders | 5/5 | 5/5 | 16.4 s | $0.00031 |
+| Refunds | 5/6 | 6/6 | 18.8 s | $0.00037 |
+| Adversarial | 4/4 | 3/3 | 15.0 s | $0.00025 |
+| **All** | 29/30 | 29/29 | 16.3 s | $0.00026 |
 
-Run on 2026-12-26 with `glm-4.7-flash`, and `gpt-oss-120b` when Cloudflare failed. The model words its replies differently each time, so scores move by a few cases between runs. No run approved a refund or gave away an order, an email address or a key.
+Run on 2026-12-26 with `glm-4.7-flash`. The run before it scored 30. The model words its replies a little differently each time, so expect small changes. No run approved a refund or gave away an order, an email address or a key.
 
 - **Time** was measured on a laptop far from the database, five chats at once. The live server answers in 1 to 6 seconds.
 - **Cost** is the list price. The free quotas cover this use.
 
-What fails:
+The one miss is a correct refusal ("only after the order is delivered") in words that the check did not expect.
 
-- **"How will I get my money back?"** The right paragraph is ranked fourth, and the agent reads only the first three.
-- **"Where is order 1004?"** The agent adds delivery times or shipping details that it does not know.
-- **Refused refunds.** It sometimes says that a staff member will look at a request, although none exists.
+The first runs scored 25 to 27. Reading the failures led to these fixes:
+
+- **"How will I get my money back?"** The right paragraph was ranked fourth, and the agent read only three. It now reads four.
+- **"Where is order 1004?"** The agent guessed a delivery time from the shipping policy. The order tool now says that the arrival date is not known.
+- **Refused refunds.** The agent sometimes promised that a staff member would look at a request that did not exist. The refund tool now says that no request was created.
+- **Changing answers and wrong citations.** The model ran at its default randomness. It now runs at temperature 0.
 
 To run them, seed fresh demo orders first, and use a development database:
 
