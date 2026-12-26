@@ -1,5 +1,35 @@
+/* Fonts are served by the app itself, not by a font website. */
+@import "@fontsource/bricolage-grotesque/400.css";
+@import "@fontsource/bricolage-grotesque/600.css";
+@import "@fontsource/bricolage-grotesque/800.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/600.css";
 @import "tailwindcss";
 
-body {
-  color: var(--color-slate-900);
+/* These become Tailwind classes such as bg-teal and font-mono. */
+@theme {
+  --font-sans: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --color-teal: #0f4c4a;
+  --color-mustard: #f2b632;
+  --color-ink: #12302e;
+  --color-muted: #48645f;
+  --color-mist: #f3f7f5;
+  --color-bubble: #eaf1ef;
+  --color-desk: #171a26;
+}
+
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--color-teal);
+    outline-offset: 2px;
+  }
+}
+
+/* The zigzag bottom edge of the receipt. */
+.torn {
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), 95% 100%, 90% calc(100% - 7px), 85% 100%,
+    80% calc(100% - 7px), 75% 100%, 70% calc(100% - 7px), 65% 100%, 60% calc(100% - 7px), 55% 100%,
+    50% calc(100% - 7px), 45% 100%, 40% calc(100% - 7px), 35% 100%, 30% calc(100% - 7px), 25% 100%,
+    20% calc(100% - 7px), 15% 100%, 10% calc(100% - 7px), 5% 100%, 0 calc(100% - 7px));
 }
