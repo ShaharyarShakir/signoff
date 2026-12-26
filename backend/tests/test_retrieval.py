@@ -1,8 +1,11 @@
+import json
 import os
 
+import httpx2
 import pytest
 
-from app.retrieval import fuse, search
+from app import retrieval
+from app.retrieval import embed, fuse, search
 
 
 def test_fuse_prefers_ids_found_by_both_searches():
@@ -13,8 +16,41 @@ def test_fuse_with_one_empty_search_keeps_the_order():
     assert fuse([["a", "b"], []]) == ["a", "b"]
 
 
+@pytest.fixture
+def cloudflare(monkeypatch):
+    """Answer the embedding requests here. Returns a function to set the reply."""
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "account-123")
+
+    def reply_with(handler):
+        client = httpx2.Client(transport=httpx2.MockTransport(handler))
+        monkeypatch.setattr(retrieval, "embedding_client", lambda: client)
+
+    return reply_with
+
+
+def test_embed_asks_for_cls_pooling_and_keeps_the_order(cloudflare):
+    def handler(request):
+        body = json.loads(request.content)
+        assert body == {"text": ["a", "b"], "pooling": "cls"}
+        return httpx2.Response(200, json={"result": {"data": [[1.0], [2.0]]}})
+
+    cloudflare(handler)
+    assert embed(["a", "b"]) == [[1.0], [2.0]]
+
+
+def test_embed_error_has_the_status_but_not_the_account_id(cloudflare):
+    cloudflare(lambda request: httpx2.Response(429))
+    with pytest.raises(RuntimeError, match="429") as error:
+        embed(["a"])
+    assert "account-123" not in str(error.value)
+
+
 @pytest.mark.skipif(
-    not os.environ.get("DATABASE_URL"), reason="needs an ingested database"
+    not all(
+        os.environ.get(name)
+        for name in ("DATABASE_URL", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN")
+    ),
+    reason="needs an ingested database and Cloudflare",
 )
 @pytest.mark.parametrize(
     ("question", "file_name", "fact"),

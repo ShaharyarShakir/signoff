@@ -18,7 +18,7 @@ Goal: a deployed v1 in one week that the owner can explain line by line.
 | Document parsing | Docling: PDF and DOCX to Markdown. Ingestion only |
 | Chunking and retrieval | LlamaIndex with the `pgvector` store, hybrid (vector plus full-text) |
 | Agent | LangGraph only. Do not use LlamaIndex agents or workflows |
-| Embeddings | `fastembed` with `BAAI/bge-small-en-v1.5` (local, 384 dimensions) |
+| Embeddings | Cloudflare Workers AI with `@cf/baai/bge-small-en-v1.5` (384 dimensions, `cls` pooling) |
 | Chat model | Cloudflare Workers AI, then Groq, then OpenRouter as fallbacks, set by env vars. Must support tool calling |
 | Tracing | Langfuse (the app must still run without it) |
 | Deploy | Frontend on Netlify, backend on Render |

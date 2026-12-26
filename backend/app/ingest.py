@@ -12,7 +12,7 @@ from docling.document_converter import DocumentConverter, PdfFormatOption
 from llama_index.core.node_parser import MarkdownNodeParser
 from llama_index.core.schema import BaseNode, Document, MetadataMode
 
-from app.retrieval import embedding_model, vector_store
+from app.retrieval import embed, vector_store
 
 DOCS_DIR = Path(__file__).parent.parent / "docs_seed"
 
@@ -52,7 +52,7 @@ def ingest() -> int:
     ]
     # Embed the file name and headings too: they say what the text is about.
     texts = [chunk.get_content(MetadataMode.EMBED) for chunk in chunks]
-    for chunk, vector in zip(chunks, embedding_model().get_text_embedding_batch(texts)):
+    for chunk, vector in zip(chunks, embed(texts), strict=True):
         chunk.embedding = vector
     # Everything is ready, so replace the old chunks.
     vector_store().clear()
