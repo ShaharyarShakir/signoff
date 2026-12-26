@@ -8,6 +8,12 @@ importers:
 
   .:
     dependencies:
+      '@fontsource/bricolage-grotesque':
+        specifier: ^5.3.2
+        version: 5.3.2
+      '@fontsource/ibm-plex-mono':
+        specifier: ^5.3.2
+        version: 5.3.2
       '@tanstack/react-query':
         specifier: ^5.108.9
         version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
@@ -47,6 +53,12 @@ importers:
         version: 5.1.2(vite@8.4.6(jiti@2.7.0))
 
 packages:
+
+  '@fontsource/bricolage-grotesque@5.3.2':
+    resolution: {integrity: sha512-ia4eZsujU4HLVZ757OHCnggKmPxS2w1HBOqhen3EmSD32nzj7Wowteexg3yH4WJboK2pJhjDq8YXwVma5ao4iQ==}
+
+  '@fontsource/ibm-plex-mono@5.3.2':
+    resolution: {integrity: sha512-FTiS2Eikv25AeMo5qslJhEAV4VWzREQE37VzgXCd3ekccNCGaegEhJdj+rPTvAIxNbshImF1GzOcLFQR9d6T/w==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -790,6 +802,10 @@ packages:
     hasBin: true
 
 snapshots:
+
+  '@fontsource/bricolage-grotesque@5.3.2': {}
+
+  '@fontsource/ibm-plex-mono@5.3.2': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:

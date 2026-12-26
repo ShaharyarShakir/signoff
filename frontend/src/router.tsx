@@ -1,15 +1,15 @@
 import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
-import { ChatPage } from './ChatPage'
+import { ShopPage } from './ShopPage'
 
 const rootRoute = createRootRoute()
 
-const chatRoute = createRoute({
+const shopRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
-  component: ChatPage,
+  component: ShopPage,
 })
 
-export const router = createRouter({ routeTree: rootRoute.addChildren([chatRoute]) })
+export const router = createRouter({ routeTree: rootRoute.addChildren([shopRoute]) })
 
 // Gives links and hooks type-safe knowledge of the routes above.
 declare module '@tanstack/react-router' {

@@ -1,5 +1,41 @@
+/* Fonts are served by the app itself, not by a font website. */
+@import "@fontsource/bricolage-grotesque/400.css";
+@import "@fontsource/bricolage-grotesque/600.css";
+@import "@fontsource/bricolage-grotesque/800.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/600.css";
 @import "tailwindcss";
 
-body {
-  color: var(--color-slate-900);
+/* These become Tailwind classes such as bg-brand and font-mono. */
+@theme {
+  --font-sans: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  /* Black and warm grey, from light to dark, to match the product photos. */
+  --color-page: #f7f7f5;
+  --color-tint: #ebebe7;
+  --color-line: #dcdcd6;
+  --color-edge: #a3a39b;
+  --color-muted: #5c5c56;
+  --color-brand: #2b2b28;
+  --color-desk: #1d1d1b;
+  --color-ink: #1a1a18;
+  /* Yellow marks the staff side. Red is for errors and rejections. */
+  --color-accent: #f2c14e;
+  --color-red: #a8321f;
+}
+
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+}
+
+/* The zigzag bottom edge of the receipt. */
+.torn {
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), 95% 100%, 90% calc(100% - 7px), 85% 100%,
+    80% calc(100% - 7px), 75% 100%, 70% calc(100% - 7px), 65% 100%, 60% calc(100% - 7px), 55% 100%,
+    50% calc(100% - 7px), 45% 100%, 40% calc(100% - 7px), 35% 100%, 30% calc(100% - 7px), 25% 100%,
+    20% calc(100% - 7px), 15% 100%, 10% calc(100% - 7px), 5% 100%, 0 calc(100% - 7px));
 }
