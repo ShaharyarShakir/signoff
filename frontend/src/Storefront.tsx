@@ -20,7 +20,7 @@ export function Storefront({ chatOpen }: { chatOpen: boolean }) {
     // On a phone the open chat covers the shop, so hide it from screen readers too.
     <div className={`flex h-full flex-col overflow-y-auto ${chatOpen ? 'max-lg:invisible' : ''}`}>
       <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-line px-4 lg:px-8">
-        <h1 className="text-xl font-extrabold text-green">Kettle &amp; Co</h1>
+        <h1 className="text-xl font-extrabold text-brand">Kettle &amp; Co</h1>
         <p className="text-sm text-muted">A fictional demo shop</p>
       </header>
 

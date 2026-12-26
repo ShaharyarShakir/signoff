@@ -44,7 +44,7 @@ export function ShopPage() {
           aria-controls="chat"
           onClick={show}
           hidden={open}
-          className="absolute right-4 bottom-4 grid size-14 place-items-center rounded-full bg-green shadow-lg"
+          className="absolute right-4 bottom-4 grid size-14 place-items-center rounded-full bg-brand shadow-lg"
         >
           <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6 fill-white">
             <path d="M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-6 5v-5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />

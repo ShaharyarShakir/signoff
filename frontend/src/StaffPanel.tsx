@@ -18,7 +18,7 @@ export function StaffPanel({ chat, onDecide }: Props) {
         refund ? '' : 'max-lg:hidden'
       }`}
     >
-      <h2 id="staff-title" className="text-sm font-semibold text-copper">
+      <h2 id="staff-title" className="text-sm font-semibold text-accent">
         Staff view, demo only
       </h2>
       {refund ? (
@@ -29,7 +29,7 @@ export function StaffPanel({ chat, onDecide }: Props) {
           onDecide={(decision) => onDecide(refund.id, decision)}
         />
       ) : (
-        <div className="mt-4 rounded-lg border border-dashed border-leaf p-5 text-sm text-tint">
+        <div className="mt-4 rounded-lg border border-dashed border-edge p-5 text-sm text-tint">
           <p className="font-semibold">No refund is waiting</p>
           <p className="mt-1">When a customer asks for one, you approve or reject it here.</p>
         </div>

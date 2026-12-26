@@ -20,9 +20,9 @@ export function ChatWidget({ chat, open, onClose }: Props) {
       tabIndex={-1}
       aria-labelledby="chat-title"
       // Covers the shop on a phone; a floating card when wide.
-      className="absolute inset-0 z-10 flex flex-col overflow-y-auto bg-white outline-none lg:top-22 lg:right-6 lg:bottom-6 lg:left-auto lg:w-96 lg:rounded-2xl lg:shadow-[0_8px_30px_rgb(18_51_41/0.18)]"
+      className="absolute inset-0 z-10 flex flex-col overflow-y-auto bg-white outline-none lg:top-22 lg:right-6 lg:bottom-6 lg:left-auto lg:w-96 lg:rounded-2xl lg:shadow-[0_8px_30px_rgb(29_29_27/0.18)]"
     >
-      <header className="flex items-center justify-between bg-green py-2 pr-2 pl-4 text-white">
+      <header className="flex items-center justify-between bg-brand py-2 pr-2 pl-4 text-white">
         <h2 id="chat-title" className="font-semibold">
           Ask Kettle &amp; Co
         </h2>
@@ -57,7 +57,7 @@ export function ChatWidget({ chat, open, onClose }: Props) {
                 key={index}
                 className={`rounded-2xl px-3 py-2 break-words ${
                   message.from === 'you'
-                    ? 'max-w-[85%] self-end rounded-br-sm bg-green text-white'
+                    ? 'max-w-[85%] self-end rounded-br-sm bg-brand text-white'
                     : 'max-w-[94%] self-start rounded-bl-sm bg-tint'
                 }`}
               >
@@ -90,7 +90,7 @@ export function ChatWidget({ chat, open, onClose }: Props) {
         <div className="flex gap-2">
           <input
             id="message"
-            className="min-w-0 flex-1 rounded-full border border-leaf px-4 py-2 disabled:bg-tint"
+            className="min-w-0 flex-1 rounded-full border border-edge px-4 py-2 disabled:bg-tint"
             placeholder="Write a message"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
@@ -102,7 +102,7 @@ export function ChatWidget({ chat, open, onClose }: Props) {
           />
           <button
             type="submit"
-            className="rounded-full bg-green px-4 py-2 font-semibold text-white disabled:opacity-50"
+            className="rounded-full bg-brand px-4 py-2 font-semibold text-white disabled:opacity-50"
             disabled={busy || awaitingDecision || !draft.trim()}
           >
             Send

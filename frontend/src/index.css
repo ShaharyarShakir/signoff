@@ -6,22 +6,22 @@
 @import "@fontsource/ibm-plex-mono/600.css";
 @import "tailwindcss";
 
-/* These become Tailwind classes such as bg-green and font-mono. */
+/* These become Tailwind classes such as bg-brand and font-mono. */
 @theme {
   --font-sans: "Bricolage Grotesque", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
-  /* One green, from light to dark. */
-  --color-page: #f6f8f6;
-  --color-tint: #e5ede8;
-  --color-line: #d5dfd9;
-  --color-leaf: #8fb3a3;
-  --color-muted: #52665d;
-  --color-green: #1d5443;
-  --color-desk: #123329;
-  --color-ink: #14251e;
-  /* Copper marks what a person has to decide. Red is for errors and rejections. */
-  --color-copper: #eba677;
+  /* Black and warm grey, from light to dark, to match the product photos. */
+  --color-page: #f7f7f5;
+  --color-tint: #ebebe7;
+  --color-line: #dcdcd6;
+  --color-edge: #a3a39b;
+  --color-muted: #5c5c56;
+  --color-brand: #2b2b28;
+  --color-desk: #1d1d1b;
+  --color-ink: #1a1a18;
+  /* Yellow marks the staff side. Red is for errors and rejections. */
+  --color-accent: #f2c14e;
   --color-red: #a8321f;
 }
 
