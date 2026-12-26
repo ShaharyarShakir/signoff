@@ -6,6 +6,7 @@ import pytest
 
 from app import retrieval
 from app.retrieval import embed, fuse, search
+from app.shops import KETTLE
 
 
 def test_fuse_prefers_ids_found_by_both_searches():
@@ -67,4 +68,4 @@ def test_embed_error_has_the_status_but_not_the_account_id(cloudflare):
     ],
 )
 def test_search_finds_the_right_chunk(question, file_name, fact):
-    assert any(c.file_name == file_name and fact in c.text for c in search(question))
+    assert any(c.file_name == file_name and fact in c.text for c in search(KETTLE, question))

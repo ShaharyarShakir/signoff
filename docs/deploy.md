@@ -35,13 +35,13 @@ Then run `/mcp` in Claude Code to sign in.
 
 The owner does this once. `render.yaml` and `netlify.toml` hold the settings that are not secret.
 
-**1. Live database.** In the Neon console, copy the connection string of the main branch. In the main checkout, create `backend/.env.live` with one line, `DATABASE_URL=...`. Git ignores this file.
+**1. Live database.** In the Neon console, copy the connection string of the main branch. In the main checkout, create `backend/.env.live` with one line, `ADMIN_DATABASE_URL=...`. Git ignores this file.
 
 Check the target first, in `backend/`, inside `nix develop`. This prints the host of the development database, then of the live one:
 
 ```sh
-uv run --env-file .env python -c "from app.db import engine; print(engine().url.host)"
-uv run --env-file .env --env-file .env.live python -c "from app.db import engine; print(engine().url.host)"
+uv run --env-file .env python -c "from app.db import admin_engine; print(admin_engine().url.host)"
+uv run --env-file .env --env-file .env.live python -c "from app.db import admin_engine; print(admin_engine().url.host)"
 ```
 
 The two must differ, and the second must be the main branch's host in the Neon console. If not, stop: the next commands would write to the wrong database.
@@ -51,18 +51,22 @@ Then set up the live database. If the first command says that `orders` already e
 ```sh
 uv run --env-file .env --env-file .env.live alembic upgrade head &&
 uv run --env-file .env --env-file .env.live python -m app.seed &&
-uv run --env-file .env --env-file .env.live python -m app.checkpoints &&
+uv run --env-file .env --env-file .env.live python -m app.library_tables &&
 uv run --env-file .env --env-file .env.live --group ingest python -m app.ingest
 ```
 
-The second file replaces the `DATABASE_URL` of the first.
+The second file replaces the `ADMIN_DATABASE_URL` of the first. Then give the app's role a password, in the Neon SQL Editor, on the main branch:
+
+```sql
+ALTER ROLE signoff_app WITH LOGIN PASSWORD 'a long random password';
+```
 
 **2. Render.** New > Blueprint, connect this repo and choose `main`. Render reads `render.yaml` and asks for the values it does not contain:
 
 | Variable | Value |
 |---|---|
 | `FRONTEND_ORIGIN` | `https://<site name>.netlify.app`, with the name you want in step 3. No `/` at the end |
-| `DATABASE_URL` | The same string as in `.env.live` |
+| `DATABASE_URL` | The string of `.env.live`, with the user `signoff_app` and its password. With the owner's role, the chat refuses to start |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | As in `backend/.env` |
 | `GROQ_API_KEY`, `OPENROUTER_API_KEY` | As in `backend/.env` |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | Optional, see Tracing below |
@@ -82,6 +86,34 @@ Optional. The app runs the same without it. The owner does this once:
 3. Add `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` on Render, under Environment. Render does not ask for new variables of an existing service. For local traces, add the four `LANGFUSE_` lines of `.env.example` to `backend/.env`.
 
 After the next chat, a trace named `chat` appears within a few seconds, in the environment `production` or `development`. If not, look for "Failed to export" in the Render log: the keys or the region are wrong.
+
+## Move the live site to version 2, step 1
+
+Once, by the owner, **before** merging the PR of this step. The new code needs the new tables. From the first command until the new deploy is live, chats answer but refund requests fail, so do it in one go.
+
+1. In Neon, create a branch of the live database as a backup.
+2. In `backend/.env.live` and `backend/.env`, rename `DATABASE_URL` to `ADMIN_DATABASE_URL`.
+3. In the main checkout, open `backend/` of this step's worktree inside `nix develop`. Set `ENV` to the folder with the two files, and check that this prints the live host:
+
+   ```sh
+   ENV=/path/to/signoff/backend
+   uv run --env-file $ENV/.env --env-file $ENV/.env.live python -c "from app.db import admin_engine; print(admin_engine().url.host)"
+   ```
+
+4. Move the data. The orders, documents and chats of version 1 go to the shop Kettle & Co:
+
+   ```sh
+   uv run --env-file $ENV/.env --env-file $ENV/.env.live alembic upgrade head &&
+   uv run --env-file $ENV/.env --env-file $ENV/.env.live python -m app.library_tables &&
+   uv run --env-file $ENV/.env --env-file $ENV/.env.live python -m app.seed
+   ```
+
+   The last command resets the demo orders and adds those of the second shop.
+5. Give `signoff_app` a password, as in "First deploy".
+6. On Render, change `DATABASE_URL` to that role. Save it without deploying.
+7. Merge the PR, and check that the deploy starts. If not, start it by hand.
+
+To go back: put the old `DATABASE_URL` on Render, run `alembic downgrade 0001` with the same two files, and deploy the commit before the merge. This deletes the orders of the second shop. Chats from before the move start again from empty.
 
 ## Reset the demo orders
 
@@ -116,7 +148,7 @@ The refund approval changes order 1001, so the next run fails until the orders a
 
 ## Database changes
 
-- Take the development branch's connection string from `DATABASE_URL` in the local `backend/.env`. Load it with `--env-file`, without opening the file.
+- Take the development branch's connection string from `ADMIN_DATABASE_URL` in the local `backend/.env`. Load it with `--env-file`, without opening the file.
 - Schema changes are Alembic migrations (commands in `backend/CLAUDE.md`). They never run automatically on a deploy.
 - Before a live migration, show the owner the plan: the SQL, its effect on existing data, the result on the development branch, how to undo it, and the command to run. The owner runs it.
 

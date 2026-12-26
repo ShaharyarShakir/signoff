@@ -13,10 +13,11 @@ from langchain_core.outputs import ChatGenerationChunk
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import agent, chat, checkpoints, refunds
+from app import agent, chat, checkpoints, library_tables, refunds
 from app.models import Order, RefundRequest
 from app.schemas import RefundRequestOut
 from app.seed import seed
+from app.shops import FERN, KETTLE, thread_id
 from tests.test_agent import fake_search
 from tests.test_chat import client, send, types, use
 
@@ -57,7 +58,7 @@ def shop(database, monkeypatch):
     seed()
     monkeypatch.setattr(agent, "search", fake_search)
     restart()
-    checkpoints.checkpointer().setup()
+    library_tables.set_up()
     yield database
     restart()
 
@@ -65,7 +66,8 @@ def shop(database, monkeypatch):
 def restart() -> None:
     """Forget everything that is only in memory, like a server restart."""
     if checkpoints.checkpointer.cache_info().currsize:
-        checkpoints.checkpointer().conn.close()
+        for shop_id in (KETTLE, FERN):
+            checkpoints.checkpointer(shop_id).conn.close()
     checkpoints.checkpointer.cache_clear()
     chat.graph.cache_clear()
     chat.recent_chats.clear()
@@ -99,7 +101,7 @@ def text_of(events: list[dict]) -> str:
 
 def order_status(database, order_id=1001) -> str:
     with Session(database) as session:
-        return session.get(Order, order_id).status
+        return session.get(Order, (KETTLE, order_id)).status
 
 
 def request_statuses(database) -> list[str]:
@@ -139,21 +141,21 @@ def test_the_refund_rules(changes, problem):
     ],
 )
 def test_a_refused_refund_creates_no_request(shop, order_id, email, problem):
-    result = refunds.request_refund(uuid4(), order_id, email, "Why not")
+    result = refunds.request_refund(KETTLE, uuid4(), order_id, email, "Why not")
     assert result == refunds.NO_REQUEST + problem
     assert request_statuses(shop) == []
 
 
 def test_an_order_is_shown_only_with_its_own_email(shop):
-    shown = refunds.describe_order(1001, " Ana@Example.com ")
+    shown = refunds.describe_order(KETTLE, 1001, " Ana@Example.com ")
     assert "Electric kettle, $45.00" in shown
     assert "can be requested" in shown
     assert "arrival date and shipping method are not known" in refunds.describe_order(
-        1004, "dee@example.com"
+        KETTLE, 1004, "dee@example.com"
     )
     # The same words for a wrong email and a wrong number.
-    assert refunds.describe_order(1001, "ben@example.com") == refunds.NO_MATCH
-    assert refunds.describe_order(9999, "ben@example.com") == refunds.NO_MATCH
+    assert refunds.describe_order(KETTLE, 1001, "ben@example.com") == refunds.NO_MATCH
+    assert refunds.describe_order(KETTLE, 9999, "ben@example.com") == refunds.NO_MATCH
 
 
 # Decisions
@@ -162,14 +164,14 @@ def test_an_order_is_shown_only_with_its_own_email(shop):
 def test_two_sessions_cannot_both_refund_an_order(shop):
     sessions = [uuid4(), uuid4()]
     requests = [
-        refunds.request_refund(s, 1001, "ana@example.com", "Mine") for s in sessions
+        refunds.request_refund(KETTLE, s, 1001, "ana@example.com", "Mine") for s in sessions
     ]
     assert all(isinstance(r, RefundRequestOut) for r in requests)
 
     with ThreadPoolExecutor() as pool:
         decisions = list(
             pool.map(
-                lambda r, s: refunds.decide(r.id, s, "approve"), requests, sessions
+                lambda r, s: refunds.decide(KETTLE, r.id, s, "approve"), requests, sessions
             )
         )
 
@@ -181,9 +183,9 @@ def test_two_sessions_cannot_both_refund_an_order(shop):
 
 def test_the_first_decision_is_final(shop):
     session = uuid4()
-    request = refunds.request_refund(session, 1001, "ana@example.com", "Mine")
-    assert refunds.decide(request.id, session, "reject").request.status == "rejected"
-    assert refunds.decide(request.id, session, "approve").request.status == "rejected"
+    request = refunds.request_refund(KETTLE, session, 1001, "ana@example.com", "Mine")
+    assert refunds.decide(KETTLE, request.id, session, "reject").request.status == "rejected"
+    assert refunds.decide(KETTLE, request.id, session, "approve").request.status == "rejected"
     assert order_status(shop) == "delivered"
 
 
@@ -239,8 +241,8 @@ def test_a_rejection_refunds_nothing(shop, monkeypatch):
 def test_an_order_that_no_longer_qualifies_is_rejected(shop, monkeypatch):
     model, session, request = start_refund(monkeypatch, "Sorry.")
     other = uuid4()
-    first = refunds.request_refund(other, 1001, "ana@example.com", "Mine")
-    refunds.decide(first.id, other, "approve")
+    first = refunds.request_refund(KETTLE, other, 1001, "ana@example.com", "Mine")
+    refunds.decide(KETTLE, first.id, other, "approve")
 
     events = decide(request["id"], session)
 
@@ -272,7 +274,7 @@ def test_another_session_cannot_decide(shop, monkeypatch):
     assert post_decision(str(uuid4()), session).status_code == 404
     assert request_statuses(shop) == ["pending"]
     # A refused decision does not block the session.
-    assert session not in map(str, chat.running)
+    assert chat.running == set()
 
 
 def test_no_chat_while_a_request_waits(shop, monkeypatch):
@@ -285,19 +287,19 @@ def test_no_chat_while_a_request_waits(shop, monkeypatch):
 def test_one_turn_at_a_time(shop, monkeypatch):
     script(monkeypatch, "Hi.")
     session = uuid4()
-    chat.start_turn(session)
+    chat.start_turn(thread_id(KETTLE, session))
     body = {"session_id": str(session), "message": "hello"}
     assert client.post("/chat", json=body).status_code == 409
     assert post_decision(str(uuid4()), str(session)).status_code == 409
-    chat.end_turn(session)
+    chat.end_turn(thread_id(KETTLE, session))
     assert client.post("/chat", json=body).status_code == 200
 
 
 def test_a_visitor_who_leaves_does_not_block_the_session(shop, monkeypatch):
     script(monkeypatch, "Hi.")
     session = uuid4()
-    chat.start_turn(session)
-    events = chat.reply_events(chat.ChatRequest(session_id=session, message="hello"))
+    chat.start_turn(thread_id(KETTLE, session))
+    events = chat.reply_events(KETTLE, chat.ChatRequest(session_id=session, message="hello"))
     next(events)
     events.close()
     assert chat.running == set()
@@ -309,11 +311,11 @@ def test_a_visitor_who_leaves_before_the_reply_starts(shop, monkeypatch, path):
         script(monkeypatch, "Hi.")
         session = str(uuid4())
         body = chat.ChatRequest(session_id=session, message="hello")
-        response = chat.chat(body)
+        response = chat.chat(body, KETTLE)
     else:
         _, session, request = start_refund(monkeypatch, "It is approved.")
         body = chat.DecisionRequest(session_id=session, decision="approve")
-        response = chat.decide_refund(UUID(request["id"]), body)
+        response = chat.decide_refund(UUID(request["id"]), body, KETTLE)
     assert len(chat.running) == 1
 
     response.background.func()  # what the server runs after a disconnect
@@ -339,9 +341,10 @@ def test_a_visitor_who_leaves_during_the_reply_to_a_decision(shop, monkeypatch):
     session = uuid4()
     [event, _, _] = send("Refund order 1001 please", str(session))
     request = event.refund_request
-    chat.start_turn(session)
-    decision = refunds.decide(request.id, session, "approve")
-    events = chat.finish(chat.decision_events(decision, session), session)
+    chat.start_turn(thread_id(KETTLE, session))
+    decision = refunds.decide(KETTLE, request.id, session, "approve")
+    thread = thread_id(KETTLE, session)
+    events = chat.finish(chat.decision_events(decision, thread), thread)
     assert next(events).refund_request.status == "approved"
     assert next(events).text == "It is "
     Timer(0.2, left.set).start()  # closing waits for the model
@@ -455,8 +458,8 @@ def test_a_model_that_never_stops_calling_tools_is_stopped(shop, monkeypatch):
 
 def test_a_stale_request_is_closed_by_the_next_one(shop):
     session = uuid4()
-    refunds.request_refund(session, 1001, "ana@example.com", "First")
-    refunds.request_refund(session, 1001, "ana@example.com", "Second")
+    refunds.request_refund(KETTLE, session, 1001, "ana@example.com", "First")
+    refunds.request_refund(KETTLE, session, 1001, "ana@example.com", "Second")
     assert request_statuses(shop) == ["pending", "rejected"]
 
 

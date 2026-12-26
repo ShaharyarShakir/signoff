@@ -4,7 +4,7 @@ import logging
 
 from alembic import context
 
-from app.db import engine
+from app.db import admin_engine
 from app.models import Base
 
 # Show which migrations run.
@@ -25,7 +25,7 @@ if context.is_offline_mode():  # --sql: print the SQL without a database
     with context.begin_transaction():
         context.run_migrations()
 else:
-    with engine().connect() as connection:
+    with admin_engine().connect() as connection:
         context.configure(
             connection=connection,
             target_metadata=Base.metadata,

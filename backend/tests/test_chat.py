@@ -16,6 +16,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from app import agent, chat
 from app.main import app
 from app.schemas import ChatRequest, stream_event_adapter
+from app.shops import KETTLE
 from tests.test_agent import FakeModel, fake_search
 
 client = TestClient(app)
@@ -25,7 +26,7 @@ client = TestClient(app)
 def clean(monkeypatch):
     """A stubbed search, no memory of earlier tests and an empty rate limit."""
     monkeypatch.setattr(agent, "search", fake_search)
-    monkeypatch.setattr(chat, "checkpointer", InMemorySaver)
+    monkeypatch.setattr(chat, "checkpointer", lambda shop_id: InMemorySaver())
     chat.graph.cache_clear()
     chat.recent_chats.clear()
     chat.running.clear()
@@ -129,7 +130,7 @@ def test_tokens_arrive_while_the_model_is_still_writing(monkeypatch):
                     waited.append(first_token_received.wait(timeout=5))
 
     use(monkeypatch, SlowModel(messages=iter([])))
-    events = chat.reply_events(ChatRequest(session_id=uuid4(), message="hi"))
+    events = chat.reply_events(KETTLE, ChatRequest(session_id=uuid4(), message="hi"))
 
     assert next(events).text == "first "
     first_token_received.set()
@@ -231,7 +232,7 @@ def test_a_model_failure_gives_a_generic_error(monkeypatch):
 
 
 def test_a_search_failure_gives_a_generic_error(monkeypatch):
-    def broken_search(question):
+    def broken_search(shop_id, question):
         raise RuntimeError("database password rejected")
 
     monkeypatch.setattr(agent, "search", broken_search)

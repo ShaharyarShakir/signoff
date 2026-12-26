@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Order, RefundRequest
 from app.seed import seed
+from app.shops import FERN, KETTLE
 from tests.conftest import ALEMBIC
 
 
@@ -19,6 +20,7 @@ def save(database, row) -> None:
 
 def order(**changes) -> Order:
     fields = {
+        "shop_id": KETTLE,
         "id": 1,
         "email": "a@example.com",
         "item": "Pan",
@@ -31,7 +33,12 @@ def order(**changes) -> Order:
 
 
 def refund(**changes) -> RefundRequest:
-    fields = {"order_id": 1001, "session_id": uuid4(), "reason": "Changed my mind"}
+    fields = {
+        "shop_id": KETTLE,
+        "order_id": 1001,
+        "session_id": uuid4(),
+        "reason": "Changed my mind",
+    }
     return RefundRequest(**fields | changes)
 
 
@@ -44,12 +51,12 @@ def test_migration_can_be_undone_and_repeated(database):
 
 def test_models_match_the_migration_and_other_tables_are_ignored(database):
     with database.begin() as connection:
-        connection.execute(text("CREATE TABLE data_chunks (id integer)"))
+        connection.execute(text("CREATE TABLE library_table (id integer)"))
     try:
         command.check(ALEMBIC)  # raises if a new migration would be needed
     finally:
         with database.begin() as connection:
-            connection.execute(text("DROP TABLE data_chunks"))
+            connection.execute(text("DROP TABLE library_table"))
 
 
 @pytest.mark.parametrize(
@@ -58,6 +65,7 @@ def test_models_match_the_migration_and_other_tables_are_ignored(database):
         ({"total_cents": -1}, "ck_orders_total_not_negative"),
         ({"status": "lost"}, "ck_orders_status"),
         ({"delivered_on": None}, "ck_orders_delivered_has_date"),
+        ({"shop_id": "no-such-shop"}, "fk_orders_shop_id"),
     ],
 )
 def test_bad_orders_are_refused(database, changes, constraint):
@@ -69,7 +77,9 @@ def test_bad_orders_are_refused(database, changes, constraint):
     ("changes", "constraint"),
     [
         ({"status": "maybe"}, "ck_refund_requests_status"),
-        ({"order_id": 9999}, "fk_refund_requests_order_id"),
+        ({"order_id": 9999}, "fk_refund_requests_order"),
+        # Order 1002 exists, but in the other shop.
+        ({"shop_id": FERN, "order_id": 1002}, "fk_refund_requests_order"),
     ],
 )
 def test_bad_refund_requests_are_refused(database, changes, constraint):
@@ -105,8 +115,10 @@ def test_seed_resets_orders_and_refund_requests(database):
     seed()
     with Session(database) as session:
         assert session.scalar(select(func.count()).select_from(RefundRequest)) == 0
-        days = {o.id: o.delivered_on for o in session.scalars(select(Order))}
+        days = {o.id: o.delivered_on for o in session.scalars(select(Order).where(Order.shop_id == KETTLE))}
         today = session.scalar(select(func.current_date()))
+        fern = select(Order.id).where(Order.shop_id == FERN)
+        assert set(session.scalars(fern)) == {1001, 2001}
     assert {i: d and (today - d).days for i, d in days.items()} == {
         1001: 10,
         1002: 45,

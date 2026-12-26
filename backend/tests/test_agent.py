@@ -4,6 +4,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from app import agent
 from app.retrieval import Chunk
+from app.shops import KETTLE, thread_id
 
 
 class FakeModel(GenericFakeChatModel):
@@ -16,7 +17,7 @@ class FakeModel(GenericFakeChatModel):
         return super()._generate(messages, *args, **kwargs)
 
 
-def fake_search(question: str) -> list[Chunk]:
+def fake_search(shop_id: str, question: str) -> list[Chunk]:
     return [
         Chunk(f"First fact for {question}", "returns.docx", "Returns"),
         Chunk(f"Second fact for {question}", "shipping.pdf", "Prices"),
@@ -36,7 +37,7 @@ def ask(model):
     def ask(session: str, message: str) -> dict:
         return graph.invoke(
             {"messages": [("user", message)]},
-            {"configurable": {"thread_id": session}},
+            {"configurable": {"thread_id": thread_id(KETTLE, session)}},
         )
 
     return ask

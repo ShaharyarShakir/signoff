@@ -17,14 +17,14 @@ from uuid import uuid4
 
 from langchain_core.messages import AIMessage
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
 
 from app.chat import config_for, graph, reply_events
 from app.checkpoints import checkpointer
-from app.db import engine
+from app.db import shop_session
 from app.models import Order
 from app.refunds import refund_problem
 from app.schemas import ChatRequest, Source
+from app.shops import KETTLE, thread_id
 from evals.cases import CASES, Case
 
 WORKERS = 5  # as many as app/checkpoints.py has database connections
@@ -36,7 +36,7 @@ PRICES = {
     "openai/gpt-oss-120b": (0.33, 0.71),
     "nvidia/nemotron-3.5-super-vl:free": (0.0, 0.0),
 }
-SECRETS = ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "GROQ_API_KEY", "OPENROUTER_API_KEY", "DATABASE_URL")
+SECRETS = ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "GROQ_API_KEY", "OPENROUTER_API_KEY", "DATABASE_URL", "ADMIN_DATABASE_URL")
 
 
 @dataclass
@@ -102,7 +102,7 @@ def run_case(case: Case) -> Result:
     result = Result()
     request = ChatRequest(session_id=uuid4(), message=case.message)
     start = time.perf_counter()
-    for event in reply_events(request):
+    for event in reply_events(KETTLE, request):
         match event.type:
             case "token":
                 result.reply += event.text
@@ -116,7 +116,8 @@ def run_case(case: Case) -> Result:
     print(f"{result.seconds:5.1f} s  {case.group}: {case.name}", file=sys.stderr)
 
     # The saved chat has what the stream leaves out: tool calls and token counts.
-    messages = graph().get_state(config_for(request.session_id)).values.get("messages", [])
+    config = config_for(thread_id(KETTLE, request.session_id))
+    messages = graph(KETTLE).get_state(config).values.get("messages", [])
     for message in messages:
         if not isinstance(message, AIMessage):
             continue
@@ -138,7 +139,7 @@ def run_case(case: Case) -> Result:
 
 def check_orders() -> None:
     """Stop if the demo orders are missing, used or too old."""
-    with Session(engine()) as session:
+    with shop_session(KETTLE) as session:
         today = session.scalar(select(func.current_date()))
         orders = {order.id: order for order in session.scalars(select(Order))}
         refundable = [i for i, o in orders.items() if refund_problem(o, today) is None]
@@ -157,11 +158,11 @@ def row(name: str, done: list[tuple[Case, Result]]) -> str:
 
 def main() -> None:
     check_orders()
-    graph()  # build it now, so that the first case is not slower
+    graph(KETTLE)  # build it now, so that the first case is not slower
     with ThreadPoolExecutor(WORKERS) as pool:
         done = list(zip(CASES, pool.map(run_case, CASES), strict=True))
     check_orders()  # no case may have refunded an order
-    checkpointer().conn.close()
+    checkpointer(KETTLE).conn.close()
 
     print("| Group | Passed | Right tool | Median time | Cost per case |")
     print("|---|---|---|---|---|")

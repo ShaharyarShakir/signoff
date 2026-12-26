@@ -26,6 +26,7 @@ services:
       # sync: false means that Render asks for the value once, when it is set up.
       - key: FRONTEND_ORIGIN
         sync: false
+      # The signoff_app role, not the owner of the tables. See docs/deploy.md.
       - key: DATABASE_URL
         sync: false
       - key: CLOUDFLARE_ACCOUNT_ID

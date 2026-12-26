@@ -19,7 +19,16 @@ Next: the owner adds the Langfuse keys, then tags `v1.0`.
 
 ## Version 2
 
-The spec is in `docs/v2/spec.md`. Its step 0 is the audit of v1 below. No v2 code before the owner tags `v1.0`.
+The spec is in `docs/v2/spec.md`. Its step 0 is the audit of v1 below. The owner allowed step 1 before the tag `v1.0`, which goes on commit `8b1f5d3`.
+
+- Step 1, separate data per shop: in review. **Do not merge it before the live database is moved** (`docs/deploy.md`, "Move the live site to version 2, step 1"). Tested on a temporary local Postgres only: the Neon development branch rejects the password in `backend/.env`.
+
+Decisions of step 1:
+
+- The app has its own database role, `signoff_app`, because Neon's owner role bypasses row-level security. The chat refuses to start with any other role that does.
+- Each transaction sets its shop. A setting per connection would leak to other clients through Neon's pooler.
+- The shop is part of the LangGraph `thread_id`, and in the metadata of each document chunk. The libraries own those tables, so we cannot add columns to them.
+- Until step 2 brings logins, `current_shop()` always returns the first demo shop.
 
 Audit of v1 on 2026-12-26:
 

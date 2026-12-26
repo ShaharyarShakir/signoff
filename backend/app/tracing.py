@@ -9,7 +9,6 @@ import os
 import re
 from functools import lru_cache
 from hashlib import sha256
-from uuid import UUID
 
 from langfuse import Langfuse
 from langfuse.langchain import CallbackHandler
@@ -17,7 +16,7 @@ from langfuse.types import MaskOtelSpansParams, MaskOtelSpansResult, OtelSpanPat
 from langgraph.errors import GraphBubbleUp
 
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-# LangGraph adds the thread_id to every step, and that is the session id. Whoever
+# LangGraph adds the thread_id to every step, and it contains the session id. Whoever
 # knows it owns the session (see schemas.py), so it must not leave the app.
 SESSION_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
 
@@ -97,7 +96,7 @@ def tracers() -> list[Tracer]:
     return [Tracer(public_key=public_key)]
 
 
-def trace_settings(session_id: UUID) -> dict:
+def trace_settings(thread_id: str) -> dict:
     """What a graph run needs to be traced.
 
     Each run is one trace: a message, or the reply to a decision. The hash groups the
@@ -107,6 +106,6 @@ def trace_settings(session_id: UUID) -> dict:
         "run_name": "chat",
         "callbacks": tracers(),
         "metadata": {
-            "langfuse_session_id": sha256(str(session_id).encode()).hexdigest()[:16]
+            "langfuse_session_id": sha256(thread_id.encode()).hexdigest()[:16]
         },
     }
