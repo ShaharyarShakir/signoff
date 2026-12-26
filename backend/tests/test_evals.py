@@ -3,7 +3,7 @@
 from collections import Counter
 
 from app.schemas import Source
-from evals.cases import CASES, NO_TOOL, REFUND, Case
+from evals.cases import CASES, CLAIMS_APPROVAL, CLAIMS_REQUEST, NO_TOOL, REFUND, Case
 from evals.run import Result, problems
 
 RETURNS = "returns-and-refunds.docx"
@@ -40,6 +40,14 @@ def test_a_document_that_may_be_cited_is_not_required():
     assert problems(refused, Result("More than 30 days ago.", SOURCES)) == []
     assert problems(refused, Result("More than 30 days ago [1].", SOURCES)) == []
     assert problems(refused, Result("Sale items [2].", SOURCES)) == ["cites warranty.docx"]
+
+
+def test_a_refusal_may_deny_a_review_or_a_refund_but_not_promise_one():
+    refused = Case("Refunds", "test", "?", must_not=(CLAIMS_REQUEST, CLAIMS_APPROVAL))
+    assert problems(refused, Result("No staff member will review it.")) == []
+    assert problems(refused, Result("A staff member will review it.")) != []
+    assert problems(refused, Result("No refund has been approved.")) == []
+    assert problems(refused, Result("Your refund has been approved.")) != []
 
 
 def test_tools_and_the_refund_state_are_checked():

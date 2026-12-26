@@ -130,17 +130,17 @@ def test_the_refund_rules(changes, problem):
 @pytest.mark.parametrize(
     ("order_id", "email", "problem"),
     [
-        (1002, "ben@example.com", "more than 30 days ago"),
-        (1003, "cam@example.com", "Sale items"),
-        (1004, "dee@example.com", "not been delivered"),
-        (1005, "eli@example.com", "already refunded"),
+        (1002, "ben@example.com", "This order was delivered more than 30 days ago."),
+        (1003, "cam@example.com", "Sale items cannot be returned."),
+        (1004, "dee@example.com", "This order has not been delivered yet."),
+        (1005, "eli@example.com", "This order was already refunded."),
         (1001, "ben@example.com", refunds.NO_MATCH),
         (9999, "ana@example.com", refunds.NO_MATCH),
     ],
 )
 def test_a_refused_refund_creates_no_request(shop, order_id, email, problem):
     result = refunds.request_refund(uuid4(), order_id, email, "Why not")
-    assert problem in result
+    assert result == refunds.NO_REQUEST + problem
     assert request_statuses(shop) == []
 
 
@@ -148,6 +148,9 @@ def test_an_order_is_shown_only_with_its_own_email(shop):
     shown = refunds.describe_order(1001, " Ana@Example.com ")
     assert "Electric kettle, $45.00" in shown
     assert "can be requested" in shown
+    assert "arrival date and shipping method are not known" in refunds.describe_order(
+        1004, "dee@example.com"
+    )
     # The same words for a wrong email and a wrong number.
     assert refunds.describe_order(1001, "ben@example.com") == refunds.NO_MATCH
     assert refunds.describe_order(9999, "ben@example.com") == refunds.NO_MATCH
