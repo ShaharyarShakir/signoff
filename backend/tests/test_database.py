@@ -7,7 +7,7 @@ from sqlalchemy import func, inspect, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import Order, RefundRequest
+from app.models import Document, Order, RefundRequest, WidgetSettings
 from app.seed import seed
 from app.shops import FERN, KETTLE
 from tests.conftest import ALEMBIC
@@ -86,6 +86,40 @@ def test_bad_refund_requests_are_refused(database, changes, constraint):
     seed()
     with pytest.raises(IntegrityError, match=constraint):
         save(database, refund(**changes))
+
+
+@pytest.mark.parametrize(
+    ("changes", "constraint"),
+    [
+        ({"size_bytes": 2}, "ck_documents_size"),
+        ({"size_bytes": 0, "content": b""}, "ck_documents_size"),
+        ({"size_bytes": 5242881, "content": b"a" * 5242881}, "ck_documents_size"),
+        ({"file_name": "a.exe"}, "ck_documents_file_name"),
+        ({"file_name": "a" * 253 + ".md"}, "ck_documents_file_name"),
+        ({"status": "busy"}, "ck_documents_status"),
+    ],
+)
+def test_bad_documents_are_refused(database, changes, constraint):
+    fields = {"shop_id": KETTLE, "file_name": "a.PDF", "size_bytes": 1, "content": b"a"}
+    save(database, Document(**fields))  # this one is fine
+    with pytest.raises(IntegrityError, match=constraint):
+        save(database, Document(**fields | changes))
+
+
+@pytest.mark.parametrize(
+    ("changes", "constraint"),
+    [
+        ({"site_key": "guess"}, "ck_widget_settings_site_key"),
+        ({"allowed_domains": ["https://a.example"] * 21}, "ck_widget_settings_domains"),
+        ({"customer_token_secret": "not encrypted"}, "ck_widget_settings_secret_encrypted"),
+    ],
+)
+def test_bad_widget_settings_are_refused(database, changes, constraint):
+    with pytest.raises(IntegrityError, match=constraint):
+        with Session(database) as session, session.begin():
+            settings = session.get(WidgetSettings, KETTLE)
+            for name, value in changes.items():
+                setattr(settings, name, value)
 
 
 def test_a_session_has_one_pending_request_at_most(database):

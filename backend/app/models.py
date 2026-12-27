@@ -17,10 +17,13 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    LargeBinary,
     MetaData,
     Text,
+    func,
     text,
 )
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -123,3 +126,68 @@ class LoginSession(Base):
     token_hash: Mapped[str] = mapped_column(primary_key=True)
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Document(Base):
+    """A file that a shop uploaded, and its place in the queue of the worker.
+
+    The app may not read content, claimed_at or attempts, and may not set the status: only
+    the worker does. So insert with insert(Document), because the ORM also sends the
+    columns that are not set. Deleting a row deletes its chunks too, with a trigger. A
+    chunk names its document in the metadata, as upload_id. (LlamaIndex overwrites the
+    key document_id.)
+    """
+
+    __tablename__ = "documents"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending', 'ready', 'failed')", name="status"),
+        CheckConstraint(
+            "size_bytes = octet_length(content) AND size_bytes BETWEEN 1 AND 5242880",
+            name="size",
+        ),
+        CheckConstraint(
+            r"length(file_name) <= 255 AND file_name ~* '\.(pdf|docx|md)$'", name="file_name"
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    shop_id: Mapped[str] = mapped_column(ForeignKey("shops.id"))
+    file_name: Mapped[str]
+    size_bytes: Mapped[int]
+    content: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    status: Mapped[str] = mapped_column(server_default="pending")
+    # How often a worker has started on it, and when the last one did. A worker that
+    # crashes leaves both behind, so a later one can take over.
+    attempts: Mapped[int] = mapped_column(server_default="0")
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    uploaded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class WidgetSettings(Base):
+    """How a shop's site uses the chat widget. One row per shop.
+
+    The site key is public. The secret, which signs the customer tokens, is encrypted
+    before it is stored. No secret yet: customers of this shop cannot sign in.
+    """
+
+    __tablename__ = "widget_settings"
+    __table_args__ = (
+        CheckConstraint("site_key ~ '^pk_[0-9a-f]{32}$'", name="site_key"),
+        CheckConstraint(
+            "cardinality(allowed_domains) <= 20"
+            " AND array_position(allowed_domains, NULL) IS NULL",
+            name="domains",
+        ),
+        # Text encrypted with Fernet always starts like this.
+        CheckConstraint(
+            "starts_with(customer_token_secret, 'gAAAA')", name="secret_encrypted"
+        ),
+        Index("uq_widget_settings_site_key", "site_key", unique=True),
+    )
+
+    shop_id: Mapped[str] = mapped_column(ForeignKey("shops.id"), primary_key=True)
+    site_key: Mapped[str]
+    allowed_domains: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+    customer_token_secret: Mapped[str | None]

@@ -37,6 +37,7 @@ Decisions:
   the status. Then it sends done.
 """
 
+from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import UUID4, BaseModel, Field, TypeAdapter
@@ -119,3 +120,37 @@ class StaffOut(BaseModel):
 class ShopOut(BaseModel):
     id: str
     name: str
+
+
+class DocumentOut(BaseModel):
+    id: UUID4
+    file_name: str
+    size_bytes: int
+    status: Literal["pending", "ready", "failed"]
+    uploaded_at: datetime
+
+
+# An exact origin, as browsers send it: no path, no wildcard, lowercase. It goes into a
+# response header, so nothing else may get through. HTTP only for tests on a laptop.
+AllowedDomain = Annotated[
+    str,
+    Field(
+        max_length=253,
+        pattern=r"^(https://[a-z0-9-]+(\.[a-z0-9-]+)+|http://(localhost|127\.0\.0\.1))(:[0-9]{1,5})?$",
+    ),
+]
+
+
+class WidgetOut(BaseModel):
+    site_key: str
+    allowed_domains: list[AllowedDomain]
+
+
+class DomainsRequest(BaseModel):
+    allowed_domains: list[AllowedDomain] = Field(max_length=20)
+
+
+class KeyOut(BaseModel):
+    """A new key. A secret one is shown only in this reply."""
+
+    key: str
