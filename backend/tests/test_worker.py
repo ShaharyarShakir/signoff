@@ -6,9 +6,11 @@ import sys
 import threading
 from pathlib import Path
 
+import httpx2
 import pytest
 from llama_index.core.schema import TextNode
 from sqlalchemy import insert, select, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app import documents, ingest, library_tables, retrieval, worker
@@ -17,6 +19,7 @@ from app.models import Document
 from app.shops import FERN, KETTLE
 
 VECTOR = [1.0] * retrieval.EMBED_DIM
+REAL_EMBED = retrieval.embed
 
 
 def fake_embed(texts):
@@ -124,31 +127,45 @@ def test_a_claim_lasts_15_minutes_and_there_are_3_attempts(queue):
 
 
 @pytest.mark.parametrize(
-    ("name", "content"),
-    [("a.md", b"# Only a heading"), ("a.md", b"\xff"), ("a.md", b"word " * 20)],
+    "content",
+    [b"# Only a heading", b"\xff", b"# h\nb\n" * (worker.MAX_CHUNKS + 1)],
+    ids=["no chunks", "not utf-8", "too many chunks"],
 )
-def test_an_unreadable_file_fails_at_once(queue, monkeypatch, name, content):
-    if content.startswith(b"word"):  # too many chunks
-        monkeypatch.setattr(worker, "MAX_CHUNKS", 1)
-        monkeypatch.setattr(ingest, "CHUNK_TOKENS", 8)
-        monkeypatch.setattr(ingest, "CHUNK_OVERLAP", 0)
-    document_id = upload(content, name=name)
+def test_an_unreadable_file_fails_at_once(queue, content):
+    document_id = upload(content)
     assert worker.run() == 0
     assert (row(document_id).status, row(document_id).attempts) == ("failed", 1)
     assert chunks() == []
 
 
-def test_nul_characters_are_removed(queue, monkeypatch):
-    monkeypatch.setattr(worker, "parse", lambda suffix, content: "a\0b")
-    upload()
+def test_a_file_that_takes_too_long_to_split_fails_and_does_not_block(queue, monkeypatch):
+    monkeypatch.setattr(worker, "PARSE_SECONDS", 20)
+    slow = upload(b"# h\nb\n" * 800_000)  # under 5 MB
+    behind = upload()
+    assert worker.run() == 0
+    assert (row(slow).status, row(behind).status) == ("failed", "ready")
+
+
+def test_nul_characters_are_removed(queue):
+    upload(b"a\0b")
     worker.run()
     assert [words for _, _, words in chunks()] == ["ab"]
 
 
-def test_when_a_service_is_down_the_file_waits(queue, monkeypatch):
+@pytest.mark.parametrize(
+    "error",
+    [
+        worker.ParserNotReady(),
+        retrieval.EmbeddingsUnavailable("status 503"),
+        httpx2.ConnectTimeout("no answer"),
+        OperationalError("select", {}, Exception("connection lost")),
+    ],
+    ids=lambda error: type(error).__name__,
+)
+def test_when_a_service_is_down_the_file_waits(queue, monkeypatch, error):
     def down(texts):
         if "secret" in texts[0]:
-            raise RuntimeError("Cloudflare embeddings failed with status 503")
+            raise error
         return fake_embed(texts)
 
     monkeypatch.setattr(ingest, "embed", down)
@@ -162,6 +179,27 @@ def test_when_a_service_is_down_the_file_waits(queue, monkeypatch):
     monkeypatch.setattr(ingest, "embed", fake_embed)
     assert worker.run() == 0
     assert row(broken).status == "ready"
+
+
+@pytest.mark.parametrize(
+    ("status", "final"), [(400, "failed"), (503, "pending"), (429, "pending")]
+)
+def test_only_an_outage_uses_up_no_attempts(queue, monkeypatch, status, final):
+    """With the real embed(), and Cloudflare's reply made up."""
+    client = httpx2.Client(
+        transport=httpx2.MockTransport(lambda request: httpx2.Response(status))
+    )
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "account")
+    monkeypatch.setattr(retrieval, "embedding_client", lambda: client)
+    monkeypatch.setattr(ingest, "embed", REAL_EMBED)
+    document_id = upload()
+    for _ in range(3):
+        assert worker.run() == 1  # counted in the exit code either way
+        assert row(document_id).status == "pending"
+        assert worker.run() == (0 if final == "failed" else 1)  # the lease has not ended
+        time_passes(16)
+    assert worker.run() == (0 if final == "failed" else 1)
+    assert row(document_id).status == final
 
 
 def test_a_later_attempt_replaces_the_chunks_of_an_earlier_one(queue):
@@ -244,14 +282,16 @@ def test_logs_have_ids_but_no_file_names_or_text(queue, monkeypatch, caplog, cap
     caplog.set_level(logging.DEBUG)
 
     def down(texts):
-        raise RuntimeError(f"cannot embed {texts}")
+        kind = retrieval.EmbeddingsUnavailable if "outage" in texts[0] else RuntimeError
+        raise kind(f"cannot embed {texts}")
 
     monkeypatch.setattr(ingest, "embed", down)
     waiting = upload(b"secretwords", name="secretname.md")
+    outage = upload(b"secretwords outage", name="secretname.md")
     failed = upload(b"# secretwords", name="secretname.md")
     worker.run()
     logged = caplog.text + "".join(capfd.readouterr())
-    assert str(waiting) in logged and str(failed) in logged
+    assert all(str(i) in logged for i in (waiting, outage, failed))
     assert "secretname" not in logged and "secretwords" not in logged
 
 
@@ -266,20 +306,21 @@ def test_without_docling_the_worker_claims_nothing(queue, monkeypatch):
 
 
 def fake_parser(monkeypatch, code: str) -> None:
-    """Runs code instead of the parser. sys.argv[2] is the file for the text."""
+    """Runs code instead of the parser. sys.argv[2] is the file for the chunks."""
     monkeypatch.setattr(worker, "PARSER", [sys.executable, "-c", code])
 
 
-def test_the_parser_gets_no_secrets_and_not_the_file_name(monkeypatch):
+def test_the_parser_gets_no_secrets_and_no_path_from_the_file_name(monkeypatch):
     for name in ("DATABASE_URL", "ADMIN_DATABASE_URL", "CLOUDFLARE_API_TOKEN", "GROQ_API_KEY"):
         monkeypatch.setenv(name, "secretvalue")
     fake_parser(
         monkeypatch,
-        "import os, sys; open(sys.argv[2], 'w').write(f'{dict(os.environ)} {sys.argv[1]}')",
+        "import json, os, sys; seen = f'{dict(os.environ)} {sys.argv[1]}';"
+        "open(sys.argv[2], 'w').write(json.dumps([{'text': seen, 'metadata': {}}]))",
     )
-    seen = worker.parse(".pdf", b"%PDF-")
-    assert "PATH" in seen and seen.endswith("upload.pdf")
-    assert "secretvalue" not in seen and "DATABASE_URL" not in seen
+    [chunk] = worker.parse("name.pdf", b"%PDF-")
+    assert "PATH" in chunk.text and chunk.text.endswith("upload.pdf")
+    assert "secretvalue" not in chunk.text and "DATABASE_URL" not in chunk.text
 
 
 @pytest.mark.parametrize(
@@ -296,14 +337,20 @@ def test_a_parser_that_fails(monkeypatch, code, error):
     fake_parser(monkeypatch, code)
     monkeypatch.setattr(worker, "PARSE_SECONDS", 2)
     with pytest.raises(error):
-        worker.parse(".pdf", b"%PDF-")
+        worker.parse("a.pdf", b"%PDF-")
 
 
-def test_text_that_is_too_long_is_refused(monkeypatch):
-    monkeypatch.setattr(worker, "MAX_MARKDOWN", 10)
+def test_output_that_is_too_big_is_refused(monkeypatch, tmp_path):
+    monkeypatch.setattr(worker, "MAX_OUTPUT", 10)
     fake_parser(monkeypatch, "import sys; open(sys.argv[2], 'w').write('a' * 11)")
     with pytest.raises(worker.Unreadable):
-        worker.parse(".pdf", b"%PDF-")
+        worker.parse("a.pdf", b"%PDF-")
+    # The parser checks it too, so it never writes such a file.
+    monkeypatch.setattr(worker, "limit_memory", lambda: None)
+    source = tmp_path / "a.md"
+    source.write_text("Some words.")
+    assert worker.parse_in_child(source, tmp_path / "out", "a.md") == worker.UNREADABLE
+    assert not (tmp_path / "out").exists()
 
 
 def test_the_memory_limit_stops_a_big_allocation():
@@ -324,16 +371,25 @@ def test_the_parser_limits_its_memory_first(monkeypatch, tmp_path):
         raise ImportError
 
     monkeypatch.setattr(worker, "docling_converter", converter)
-    assert worker.parse_in_child(tmp_path / "a.pdf", tmp_path / "b") == worker.NOT_READY
+    source, target = tmp_path / "a.pdf", tmp_path / "b"
+    assert worker.parse_in_child(source, target, "a.pdf") == worker.NOT_READY
     assert calls[0] == "limit"
 
 
-def test_the_real_parser_reads_a_docx():
+@pytest.mark.parametrize(
+    ("file_name", "heading"),
+    [("warranty.docx", "Electric items"), ("shipping.pdf", "Kettle & Co: Shipping")],
+)
+def test_the_real_parser_reads_a_seed_document(file_name, heading):
     """With the real process, limits and environment. Needs the group "ingest"."""
     pytest.importorskip("docling")
-    seed = ingest.DOCS_DIR / "warranty.docx"
-    assert "## Electric items" in worker.parse(".docx", seed.read_bytes())
+    found = worker.parse(file_name, (ingest.DOCS_DIR / file_name).read_bytes())
+    assert heading in [chunk.metadata["heading"] for chunk in found]
+    assert {chunk.metadata["file_name"] for chunk in found} == {file_name}
+
+
+@pytest.mark.parametrize("file_name", ["a.docx", "a.pdf"])
+def test_the_real_parser_refuses_a_broken_file(file_name):
+    pytest.importorskip("docling")
     with pytest.raises(worker.Unreadable):
-        worker.parse(".docx", b"PK not a document")
-    with pytest.raises(worker.Unreadable):
-        worker.parse(".pdf", b"%PDF- not a document")
+        worker.parse(file_name, b"%PDF- not a document")

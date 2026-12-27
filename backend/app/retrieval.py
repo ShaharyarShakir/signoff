@@ -31,6 +31,10 @@ EMBED_BATCH = 50  # Cloudflare takes up to 100 texts in one request
 EMBED_URL = "https://api.cloudflare.com/client/v4/accounts/{}/ai/run/{}"
 
 
+class EmbeddingsUnavailable(RuntimeError):
+    """Cloudflare cannot answer right now, or refuses our account. The text is fine."""
+
+
 @lru_cache
 def embedding_client() -> httpx2.Client:
     """Shared, so searches close together reuse one connection."""
@@ -58,6 +62,10 @@ def _embed_batch(texts: list[str]) -> list[list[float]]:
         # id, and LangGraph saves the message in the database.
         message = f"Cloudflare embeddings failed with status {response.status_code}"
         logger.error(message)
+        status = response.status_code
+        # Any other status, such as 400, is about what we sent.
+        if status in (401, 403, 408, 429) or status >= 500:
+            raise EmbeddingsUnavailable(message)
         raise RuntimeError(message)
     return response.json()["result"]["data"]
 

@@ -171,7 +171,13 @@ uv run --env-file $ENV/.env --env-file $ENV/.env.live python -c "from app.db imp
 uv run --env-file $ENV/.env --env-file $ENV/.env.live --group ingest python -m app.worker
 ```
 
-It prints one line per document, with its id, and exits with 1 if a document has to wait. Run it again then. The first PDF also downloads Docling's models.
+Before the first run, download Docling's models, in `backend/`. A slow download would count toward the 10 minutes that a file gets, and mark a good PDF as failed:
+
+```sh
+uv run --group ingest python -c "from app.ingest import docling_converter; from docling.datamodel.base_models import InputFormat; docling_converter().initialize_pipeline(InputFormat.PDF)"
+```
+
+The worker prints one line per document, with its id, and exits with 1 if a document has to wait. Run it again then. After an outage it can run at once. A document with another error is tried again 15 minutes later, and has failed after 3 attempts.
 
 ## Reset the demo orders
 

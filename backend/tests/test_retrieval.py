@@ -46,6 +46,17 @@ def test_embed_error_has_the_status_but_not_the_account_id(cloudflare):
     assert "account-123" not in str(error.value)
 
 
+@pytest.mark.parametrize(
+    ("status", "outage"),
+    [(400, False), (413, False), (401, True), (403, True), (408, True), (429, True), (500, True), (503, True)],
+)
+def test_embed_tells_an_outage_from_a_bad_request(cloudflare, status, outage):
+    cloudflare(lambda request: httpx2.Response(status))
+    with pytest.raises(RuntimeError) as error:
+        embed(["a"])
+    assert isinstance(error.value, retrieval.EmbeddingsUnavailable) is outage
+
+
 def test_embed_sends_many_texts_in_batches(cloudflare):
     sizes = []
 

@@ -6,14 +6,16 @@ uv run --env-file .env --group ingest python -m app.worker
 The queue is the table documents: every row with the status "pending".
 
 1. Claim the oldest one: note the time, count the attempt, and commit at once.
-2. Parse and embed it, without holding a lock. This takes long.
+2. Parse, split and embed it, without holding a lock. This takes long.
 3. Lock the row again. If it is still ours, replace its chunks and set it "ready".
 
 A worker that crashes leaves its claim behind. After 15 minutes another run takes over,
-and after 3 attempts the document has failed. A file that cannot be read fails at once.
-When a service is down, the claim is taken back, so the file waits for the next run.
+and after 3 attempts the document has failed. So does a document with any other error.
+A file that cannot be read fails at once. When a service is down, the claim is taken
+back: an outage uses up no attempts.
 """
 
+import json
 import logging
 import os
 import resource
@@ -28,15 +30,18 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import UUID
 
+import httpx2
+from llama_index.core.schema import TextNode
 from llama_index.core.vector_stores.types import MetadataFilter, MetadataFilters
 from sqlalchemy import func, or_, select, update
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, undefer
 
 from app.config import cloudflare_setting
 from app.db import admin_engine
 from app.ingest import add_vectors, docling_converter, split, to_markdown
 from app.models import Document
-from app.retrieval import admin_vector_store, only
+from app.retrieval import EmbeddingsUnavailable, admin_vector_store, only
 
 # Not __name__: that is "__main__" here.
 logger = logging.getLogger("app.worker")
@@ -46,11 +51,11 @@ logging.getLogger("llama_index").setLevel(logging.WARNING)
 LEASE = timedelta(minutes=15)
 MAX_ATTEMPTS = 3
 
-# Parsing runs in its own process: a bad file can then only use this much.
+# Parsing and splitting run in their own process: a bad file can then only use this much.
 PARSER = [sys.executable, "-m", "app.worker", "parse"]
 PARSE_SECONDS = 10 * 60  # less than the lease, which also has to cover embedding
 MEMORY_LIMIT = 4 * 1024**3
-MAX_MARKDOWN = 10 * 1024**2  # bytes
+MAX_OUTPUT = 30 * 1024**2  # bytes of chunks, as JSON
 # One upload must not use up the free embeddings of a day, which search needs too.
 MAX_CHUNKS = 5000
 # All that the parser gets from our environment. Nothing secret is in here.
@@ -74,6 +79,10 @@ class Unreadable(Exception):
 
 class ParserNotReady(Exception):
     """Docling could not start, for example while it cannot download its models."""
+
+
+# Nothing is wrong with the document, so these do not count as an attempt.
+OUTAGES = (ParserNotReady, EmbeddingsUnavailable, httpx2.TransportError, OperationalError)
 
 
 @dataclass
@@ -183,40 +192,53 @@ def limit_memory(size: int = MEMORY_LIMIT) -> None:
     resource.setrlimit(resource.RLIMIT_DATA, (size, size))
 
 
-def parse_in_child(source: Path, target: Path) -> int:
-    """Runs in the parser's process. Its output is thrown away: it may quote the file."""
+def parse_in_child(source: Path, target: Path, file_name: str) -> int:
+    """Runs in the parser's process: file to chunks, written as JSON.
+
+    Its output is thrown away: it may quote the file.
+    """
     limit_memory()
     try:
-        from docling.datamodel.base_models import InputFormat
+        split("a.md", "a")  # loads the tokenizer
+        if source.suffix != ".md":
+            from docling.datamodel.base_models import InputFormat
 
-        converter = docling_converter()
-        formats = {".pdf": InputFormat.PDF, ".docx": InputFormat.DOCX}
-        converter.initialize_pipeline(formats[source.suffix])  # loads the models
+            converter = docling_converter()
+            formats = {".pdf": InputFormat.PDF, ".docx": InputFormat.DOCX}
+            converter.initialize_pipeline(formats[source.suffix])  # loads the models
     except Exception:
         return NOT_READY
     try:
-        target.write_text(to_markdown(converter, source), encoding="utf-8")
-    except Exception:
+        if source.suffix == ".md":
+            markdown = source.read_text(encoding="utf-8-sig")
+        else:
+            markdown = to_markdown(converter, source)
+        # The name only matters for text without a heading. Postgres cannot store NUL.
+        chunks = split(file_name, markdown.replace("\0", ""))
+        # None at all, for example, in a scan: there is no OCR.
+        if not 0 < len(chunks) <= MAX_CHUNKS:
+            return UNREADABLE
+        output = json.dumps([{"text": c.text, "metadata": c.metadata} for c in chunks])
+        if len(output) > MAX_OUTPUT:  # ASCII, so characters are bytes
+            return UNREADABLE
+        target.write_text(output)
+    except Exception:  # including MemoryError
         return UNREADABLE
     return 0
 
 
-def parse(suffix: str, content: bytes) -> str:
-    """The text of a file, as Markdown."""
-    if suffix == ".md":
-        try:
-            return content.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            raise Unreadable from None
+def parse(file_name: str, content: bytes) -> list[TextNode]:
+    """The chunks of a file."""
+    suffix = "." + file_name.rsplit(".", 1)[1].lower()
     environment = {name: os.environ[name] for name in PARSER_ENVIRONMENT if name in os.environ}
     with TemporaryDirectory(prefix="signoff-parse-") as folder:
-        # Our own name, so the parser never sees the name of the upload.
+        # Our own name, so no path ever comes from the name of the upload.
         source = Path(folder, "upload" + suffix)
-        target = Path(folder, "text.md")
+        target = Path(folder, "chunks.json")
         source.write_bytes(content)
         try:
             code = subprocess.run(
-                [*PARSER, str(source), str(target)],
+                [*PARSER, str(source), str(target), file_name],
                 cwd=Path(__file__).parent.parent,
                 env=environment,
                 stdin=subprocess.DEVNULL,
@@ -231,18 +253,13 @@ def parse(suffix: str, content: bytes) -> str:
             raise Unreadable
         if code != 0:
             raise ParserNotReady
-        if target.stat().st_size > MAX_MARKDOWN:
+        if target.stat().st_size > MAX_OUTPUT:
             raise Unreadable
-        return target.read_text(encoding="utf-8")
+        return [TextNode(**chunk) for chunk in json.loads(target.read_text())]
 
 
-def chunks_of(job: Job) -> list:
-    suffix = "." + job.file_name.rsplit(".", 1)[1].lower()
-    # Postgres cannot store NUL characters.
-    chunks = split(job.file_name, parse(suffix, job.content).replace("\0", ""))
-    # None at all, for example, in a scan: there is no OCR.
-    if not 0 < len(chunks) <= MAX_CHUNKS:
-        raise Unreadable
+def chunks_of(job: Job) -> list[TextNode]:
+    chunks = parse(job.file_name, job.content)
     add_vectors(chunks, job.shop_id, upload_id=str(job.id))
     return chunks
 
@@ -262,10 +279,15 @@ def run() -> int:
         except Unreadable:
             fail(job)
             logger.warning("Document %s cannot be read, so it has failed", job.id)
-        except Exception as error:
+        except OUTAGES as error:
             release(job)
             waiting.add(job.id)
             logger.error("Document %s stays pending: %s", job.id, type(error).__name__)
+        except Exception as error:
+            # Keep the claim: after 15 minutes it is tried again, and after 3 attempts
+            # it has failed.
+            waiting.add(job.id)
+            logger.error("Document %s hit an error: %s", job.id, type(error).__name__)
     return len(waiting)
 
 
@@ -289,5 +311,5 @@ def main() -> int:
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["parse"]:
-        sys.exit(parse_in_child(Path(sys.argv[2]), Path(sys.argv[3])))
+        sys.exit(parse_in_child(Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4]))
     sys.exit(main())
