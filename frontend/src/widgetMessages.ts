@@ -13,7 +13,11 @@ export function tokenFromMessage(
   // Outside an iframe, a window is its own parent.
   if (parent === self || event.source !== parent) return null
   // Browsers leave out a default port, so compare in their spelling.
-  if (!allowedDomains.some((domain) => new URL(domain).origin === event.origin)) return null
+  // The server accepts some domains that no URL can have, such as port 99999.
+  const allowed = allowedDomains.some(
+    (domain) => URL.canParse(domain) && new URL(domain).origin === event.origin,
+  )
+  if (!allowed) return null
   const data = event.data as { type?: unknown; token?: unknown } | null
   if (data?.type !== 'signoff:token') return null
   if (data.token !== null && typeof data.token !== 'string') return null

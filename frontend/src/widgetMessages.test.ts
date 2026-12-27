@@ -41,6 +41,11 @@ describe('tokenFromMessage', () => {
     expect(read({}, ['https://shop.example:443'])).toEqual({ token: 'a.b.c' })
   })
 
+  it('skips a domain that is not a URL', () => {
+    expect(read({}, ['https://a.example:99999', ...allowed])).toEqual({ token: 'a.b.c' })
+    expect(read({}, ['https://a.example:99999'])).toBeNull()
+  })
+
   it('ignores another window, also on an allowed domain', () => {
     expect(read({ source: {} })).toBeNull()
     expect(read({ source: null })).toBeNull()

@@ -9,6 +9,8 @@ import httpx2
 import pytest
 
 from app import agent, chat
+from app.schemas import ChatRequest
+from app.shops import KETTLE
 from tests.test_chat import (  # noqa: F401
     assert_generic_error,
     clean,
@@ -292,3 +294,32 @@ def test_every_provider_gets_the_tools_without_the_session(providers):
             "lookup_order": {"order_id", "email"},
             "request_refund": {"order_id", "email", "reason"},
         }
+
+
+@pytest.mark.parametrize(
+    ("visitor", "offered"),
+    [
+        (
+            chat.DEMO,
+            {
+                "lookup_order": ["order_id", "email"],
+                "request_refund": ["order_id", "email", "reason"],
+            },
+        ),
+        (chat.Visitor("anonymous"), None),
+        (chat.Visitor("customer", "ana@example.com"), {"lookup_order": ["order_id"]}),
+    ],
+    ids=["demo", "anonymous", "customer"],
+)
+def test_the_model_is_offered_only_the_tools_of_the_chat(providers, visitor, offered):
+    providers.replies = {CLOUDFLARE: lambda: stream(ROLE, text("Hello."))}
+    request = ChatRequest(session_id=uuid4(), message="hi")
+
+    assert types(list(chat.reply_events(KETTLE, request, visitor)))[-1] == "done"
+
+    body = json.loads(providers.requests[0].content)
+    if offered is None:
+        assert "tools" not in body
+        return
+    functions = [tool["function"] for tool in body["tools"]]
+    assert {f["name"]: list(f["parameters"]["properties"]) for f in functions} == offered

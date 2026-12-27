@@ -16,10 +16,34 @@ const HTTP_ERRORS: Record<number, string> = {
 export class HttpError extends Error {
   constructor(
     readonly status: number,
+    // The server's own words.
+    readonly detail: unknown,
     message: string,
   ) {
     super(message)
   }
+}
+
+// The server's `detail` of two 409 replies: change them together with
+// backend/app/chat.py.
+const CUSTOMER_CHANGED = 'This chat belongs to another sign-in. Start a new one.'
+const REPLY_IN_PROGRESS = 'A reply is still in progress.'
+
+// The server refuses a chat whose customer changed. Then, and only then, `restart`
+// starts a new session, and the message is sent once more.
+export async function restartIfCustomerChanged(post: () => Promise<void>, restart: () => void) {
+  try {
+    await post()
+  } catch (error) {
+    if (!(error instanceof HttpError) || error.detail !== CUSTOMER_CHANGED) throw error
+    restart()
+    await post()
+  }
+}
+
+function errorMessage(status: number, detail: unknown) {
+  if (detail === REPLY_IN_PROGRESS) return `${REPLY_IN_PROGRESS} Try again in a moment.`
+  return HTTP_ERRORS[status] ?? `The server returned an error (${status}).`
 }
 
 // Where to send a request, and the headers of a widget (its site key and token).
@@ -57,10 +81,12 @@ async function postStream(
   })
 
   if (!response.ok) {
-    throw new HttpError(
-      response.status,
-      HTTP_ERRORS[response.status] ?? `The server returned an error (${response.status}).`,
+    // An error from a proxy can be a page instead of JSON.
+    const detail: unknown = await response.json().then(
+      (body) => body?.detail,
+      () => undefined,
     )
+    throw new HttpError(response.status, detail, errorMessage(response.status, detail))
   }
   await readEvents(response.body!, onEvent)
 }

@@ -2,6 +2,7 @@
 
 import logging
 import time
+from pathlib import Path
 from uuid import uuid4
 
 import jwt
@@ -99,6 +100,8 @@ def test_a_customer_sees_the_own_orders_only(secrets_of, monkeypatch):
     assert post(headers(token=token(secrets_of[KETTLE]))).status_code == 200
     own, others = tool_results(model)
     assert "Electric kettle" in own
+    assert "cannot be requested in this chat" in own
+    assert "can be requested" not in own
     assert others == refunds.NOT_THEIRS
 
 
@@ -468,3 +471,10 @@ def test_without_the_key_there_is_no_new_secret(admins, monkeypatch):
 def test_the_settings_need_a_shop_login(shop):  # noqa: F811
     assert browser().get("/shop/widget").status_code == 401
     assert browser().post("/shop/keys/site/rotate").status_code == 401
+
+
+def test_the_page_knows_the_words_of_the_two_conflicts():
+    """The widget restarts a chat only for these words (frontend/src/api.ts)."""
+    page = (Path(__file__).parents[2] / "frontend/src/api.ts").read_text()
+    assert f"'{chat.CUSTOMER_CHANGED}'" in page
+    assert f"'{chat.REPLY_IN_PROGRESS}'" in page

@@ -41,7 +41,7 @@ def lookup_own_order(order_id: OrderId, config: RunnableConfig) -> str:
     shop_id, _ = split_thread(config["configurable"]["thread_id"])
     # From the verified token of this request, never from the model.
     customer = config["configurable"]["customer"]
-    return refunds.describe_order(shop_id, order_id, customer, refunds.NOT_THEIRS)
+    return refunds.describe_order(shop_id, order_id, customer, signed_in=True)
 
 
 # LangChain passes config in and hides it from the model, so the model cannot choose

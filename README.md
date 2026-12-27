@@ -71,7 +71,7 @@ flowchart LR
 ```
 
 - **Search** merges vector and full-text results, so it finds both similar meanings and exact words.
-- **Shops** are kept apart twice: every query filters by shop, and Postgres row-level security hides the rows of other shops even if a query forgets to. The server sets the shop, never the model or the request. For now, every visitor gets the first of two demo shops.
+- **Shops** are kept apart twice: every query filters by shop, and Postgres row-level security hides the rows of other shops even if a query forgets to. The server sets the shop, never the model or the request. A widget's site key chooses the shop. The public demo is always the first of the two demo shops.
 - **Staff logins** use a cookie that scripts cannot read. The database keeps only a hash of it, and an Argon2 hash of the password. The role and the shop come from the database on every request, so a logout works at once.
 - **Chat state** is saved in Postgres, so a chat that waits for approval survives a restart.
 - **Chat models** are tried in order: Cloudflare Workers AI, Groq, OpenRouter. If one fails before it has written anything, the next one answers.

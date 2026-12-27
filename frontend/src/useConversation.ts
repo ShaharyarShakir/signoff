@@ -2,7 +2,7 @@
 
 import { useMutation } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
-import { HttpError, streamChat, streamDecision, type Target } from './api'
+import { restartIfCustomerChanged, streamChat, streamDecision, type Target } from './api'
 import type { ReplyEvent } from './stream'
 import type { DecisionRequest, RefundRequest, Source } from './types'
 
@@ -85,16 +85,14 @@ export function useConversation({ restartOnConflict = false, ...target }: Option
       streamChat({ session_id: sessionId.current, message: text }, onEvent, target)
     reply.mutate(
       async (onEvent) => {
-        try {
-          await post(onEvent)
-        } catch (error) {
-          if (!restartOnConflict || !(error instanceof HttpError) || error.status !== 409) {
-            throw error
-          }
-          sessionId.current = crypto.randomUUID()
-          setMessages((all) => all.slice(-2)) // the earlier turns belong to the old chat
-          await post(onEvent)
-        }
+        if (!restartOnConflict) return post(onEvent)
+        await restartIfCustomerChanged(
+          () => post(onEvent),
+          () => {
+            sessionId.current = crypto.randomUUID()
+            setMessages((all) => all.slice(-2)) // the earlier turns belong to the old chat
+          },
+        )
       },
       // Give the text back so it can be sent again.
       { onError: () => setDraft(text) },

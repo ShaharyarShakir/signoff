@@ -53,6 +53,10 @@ from app.tracing import trace_settings
 CHATS_PER_MINUTE = 40  # for all shops together
 CHATS_PER_SHOP_PER_MINUTE = 20  # so that one shop cannot block the others
 ERROR_MESSAGE = "Something went wrong. Please try again."
+# The page tells two 409 replies apart by these words: change them together with
+# frontend/src/api.ts.
+CUSTOMER_CHANGED = "This chat belongs to another sign-in. Start a new one."
+REPLY_IN_PROGRESS = "A reply is still in progress."
 WAITING_MESSAGE = "Your refund request now waits for a staff member to approve it."
 
 # Some models cite like this, and the page looks for [1].
@@ -114,7 +118,7 @@ def start_turn(thread: str) -> None:
     """One turn at a time: two would overwrite each other's saved state."""
     with lock:
         if thread in running:
-            raise HTTPException(409, "A reply is still in progress.")
+            raise HTTPException(409, REPLY_IN_PROGRESS)
         running.add(thread)
 
 
@@ -287,7 +291,7 @@ def chat(
         state = graph(shop_id, visitor.mode).get_state(config_for(thread))
         # The history can hold a customer's orders, so it stays with that customer.
         if state.values and state.values.get("customer") != visitor.customer:
-            raise HTTPException(409, "This chat belongs to another sign-in. Start a new one.")
+            raise HTTPException(409, CUSTOMER_CHANGED)
         if open_refund(state):
             raise HTTPException(409, "A refund request is still waiting for a decision.")
     return event_stream(reply_events(shop_id, request, visitor), thread)
