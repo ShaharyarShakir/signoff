@@ -78,13 +78,13 @@ What `POST /chat` allows from step 4:
 
 | The request has | The chat can use |
 |---|---|
-| No site key | Everything, as in version 1, but only for Kettle & Co. This is the public demo page, until step 5 |
+| No site key and no token | Everything, as in version 1, but only for Kettle & Co. This is the public demo page, until step 5 |
 | A site key | The shop's documents. No tools |
 | A site key and a customer token | Also `lookup_order`, only for the orders of that customer. `request_refund` waits for step 5: until then a visitor could approve their own refund |
 
 - The customer token is a JWT, signed with HS256 and the shop's secret. It has `sub` (the customer), `shop`, `iat` and `exp`, and lives 15 minutes at most. The orders of the demo shops have no customer id, so there `sub` is the email address of the order.
-- A bad token gets 401, never a chat without a customer.
-- A chat belongs to the customer who started it. A request for it from another customer, or without a token, gets 409.
+- A bad token, or a token without a site key, gets 401, never a chat without a customer.
+- The first message of a chat fixes its customer, or that it has none. Any other customer gets 409, and so does a chat without a customer that gets one. The widget then starts a new `session_id`. A renewed token with the same `sub` continues the chat.
 
 In version 1 the visitor decides, and the reply runs in the same request. From step 5, staff decide in the dashboard and do not know the customer's `session_id`. So the decision only saves the result, and the customer's page asks for the reply with `resume` until it gets one:
 

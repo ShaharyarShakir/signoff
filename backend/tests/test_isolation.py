@@ -171,6 +171,8 @@ def test_deleting_all_documents_deletes_one_shops_documents_and_their_chunks(ful
     uploads = {shop_id: upload(shop_id) for shop_id in (KETTLE, FERN)}
     for shop_id, document_id in uploads.items():
         add_chunk(shop_id, "Uploaded", upload_id=document_id)
+    # A chunk of the other shop, even if it names this shop's document.
+    add_chunk(KETTLE, "Mixed up", upload_id=uploads[FERN])
     with shop_engine(FERN).begin() as connection:
         connection.execute(text("DELETE FROM documents"))
     with admin_engine().connect() as connection:
@@ -178,7 +180,7 @@ def test_deleting_all_documents_deletes_one_shops_documents_and_their_chunks(ful
         linked = text("SELECT metadata_->>'upload_id' FROM data_chunks")
         # The other shop's upload stays, and so do the chunks that were not uploaded.
         left = connection.scalars(linked).all()
-    assert sorted(left, key=str) == sorted([None, None, uploads[KETTLE]], key=str)
+    assert sorted(left, key=str) == sorted([None, None, *uploads.values()], key=str)
 
 
 def test_changing_all_widget_settings_changes_one_shop(full):
@@ -314,6 +316,14 @@ def test_search_finds_only_the_shops_own_documents(full, monkeypatch, filters):
 def test_a_thread_without_a_shop_is_refused(thread):
     with pytest.raises(ValueError):
         split_thread(thread)
+
+
+def test_undoing_the_uploads_deletes_only_their_chunks(full):
+    add_chunk(KETTLE, "Uploaded", upload_id=upload(KETTLE))
+    command.downgrade(ALEMBIC, "0003")
+    with admin_engine().connect() as connection:
+        left = set(connection.scalars(text("SELECT text FROM data_chunks")))
+    assert left == {"Returns are open for 30 days", "Returns are open for 14 days"}
 
 
 # The data of version 1
