@@ -46,6 +46,20 @@ def test_embed_error_has_the_status_but_not_the_account_id(cloudflare):
     assert "account-123" not in str(error.value)
 
 
+def test_embed_sends_many_texts_in_batches(cloudflare):
+    sizes = []
+
+    def handler(request):
+        texts = json.loads(request.content)["text"]
+        sizes.append(len(texts))
+        return httpx2.Response(200, json={"result": {"data": [[float(t)] for t in texts]}})
+
+    cloudflare(handler)
+    texts = [str(i) for i in range(120)]
+    assert embed(texts) == [[float(i)] for i in range(120)]
+    assert sizes == [50, 50, 20]
+
+
 @pytest.mark.skipif(
     not all(
         os.environ.get(name)

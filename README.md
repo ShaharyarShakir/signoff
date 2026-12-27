@@ -131,6 +131,14 @@ To try the staff endpoints, create an account. It asks for a password:
 uv run --env-file .env python -m app.accounts you@example.com --shop kettle-and-co
 ```
 
+A shop's staff can also upload PDF, DOCX and MD files of up to 5 MB, with `POST /shop/documents` (there is no page for it yet). The server only stores the file. This command reads the waiting files and stops:
+
+```sh
+uv run --env-file .env --group ingest python -m app.worker
+```
+
+A document is then `ready`, and the search of its shop finds it. A file that cannot be read is `failed`. If a service is down, it stays `pending` until the next run.
+
 **4. Start the API** on http://localhost:8000.
 
 ```sh
@@ -206,7 +214,7 @@ It takes about two minutes. Add `-v` to see every reply.
 | Tracing with Langfuse | Done |
 | Version 2: separate data per shop | Done |
 | Version 2: staff logins and roles | Done |
-| Version 2: document uploads | Next. Database tables in review |
+| Version 2: document uploads | Done in the backend. The page comes later |
 | Version 2: chat widget | Next. Database tables in review |
 
 ## Known limits

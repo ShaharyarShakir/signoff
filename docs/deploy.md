@@ -162,6 +162,17 @@ uv run --env-file $ENV/.env --env-file $ENV/.env.live alembic upgrade head
 
 To go back: first deploy the last commit before steps 3 and 4, then run `alembic downgrade 0003` with the same two files, on a commit that has `0004`. This deletes the uploaded documents, their chunks and the widget settings.
 
+## Uploaded documents on the live site
+
+The server only stores an upload. Read the waiting ones by hand, on the laptop, after the live database has migration `0004`. In `backend/`, inside `nix develop`, with `ENV` as above. Check the target first:
+
+```sh
+uv run --env-file $ENV/.env --env-file $ENV/.env.live python -c "from app.db import admin_engine; print(admin_engine().url.host)" # must be the live host
+uv run --env-file $ENV/.env --env-file $ENV/.env.live --group ingest python -m app.worker
+```
+
+It prints one line per document, with its id, and exits with 1 if a document has to wait. Run it again then. The first PDF also downloads Docling's models.
+
 ## Reset the demo orders
 
 Run by hand after someone refunds order 1001, in `backend/`, inside `nix develop`. It deletes all orders and refund requests, then adds the demo orders again. Check the target first, with the two host commands above.
