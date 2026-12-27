@@ -1,14 +1,10 @@
 // Everything the page knows about one conversation. The components only draw it.
 
 import { useMutation } from '@tanstack/react-query'
-import { useState } from 'react'
-import { streamChat, streamDecision } from './api'
+import { useRef, useState } from 'react'
+import { HttpError, streamChat, streamDecision, type Target } from './api'
 import type { ReplyEvent } from './stream'
 import type { DecisionRequest, RefundRequest, Source } from './types'
-
-// One conversation per page load. Whoever knows this id owns the session, so it
-// stays in memory: never shown, stored or logged.
-const sessionId = crypto.randomUUID()
 
 type Message = {
   from: 'you' | 'agent'
@@ -27,7 +23,15 @@ const newMessage = (from: Message['from'], text: string): Message => ({
 // Sends a request and passes each event of the reply to `onEvent`.
 type Send = (onEvent: (event: ReplyEvent) => void) => Promise<void>
 
-export function useConversation() {
+// The widget also sets `restartOnConflict`: the server refuses a chat whose customer
+// changed, and the widget then goes on in a new session.
+type Options = Target & { restartOnConflict?: boolean }
+
+export function useConversation({ restartOnConflict = false, ...target }: Options = {}) {
+  // Whoever knows this id owns the session, so it stays in memory: never shown,
+  // stored or logged.
+  const [firstSessionId] = useState(() => crypto.randomUUID())
+  const sessionId = useRef<string>(firstSessionId)
   const [messages, setMessages] = useState<Message[]>([])
   const [draft, setDraft] = useState('')
   const [refund, setRefund] = useState<RefundRequest | null>(null)
@@ -77,8 +81,21 @@ export function useConversation() {
     setDraft('')
     setRefund(null) // a finished request belongs to an earlier turn
     setMessages((all) => [...all, newMessage('you', text)])
+    const post = (onEvent: (event: ReplyEvent) => void) =>
+      streamChat({ session_id: sessionId.current, message: text }, onEvent, target)
     reply.mutate(
-      (onEvent) => streamChat({ session_id: sessionId, message: text }, onEvent),
+      async (onEvent) => {
+        try {
+          await post(onEvent)
+        } catch (error) {
+          if (!restartOnConflict || !(error instanceof HttpError) || error.status !== 409) {
+            throw error
+          }
+          sessionId.current = crypto.randomUUID()
+          setMessages((all) => all.slice(-2)) // the earlier turns belong to the old chat
+          await post(onEvent)
+        }
+      },
       // Give the text back so it can be sent again.
       { onError: () => setDraft(text) },
     )
@@ -88,7 +105,7 @@ export function useConversation() {
     // A chat that broke after asking for approval left its text in the input.
     setDraft('')
     reply.mutate(
-      (onEvent) => streamDecision(requestId, { session_id: sessionId, decision }, onEvent),
+      (onEvent) => streamDecision(requestId, { session_id: sessionId.current, decision }, onEvent),
       { onSuccess: () => setAwaitingDecision(false) },
     )
   }

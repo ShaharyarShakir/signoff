@@ -1,4 +1,8 @@
-"""POST /chat and the refund decision. app/schemas.py describes the event stream."""
+"""POST /chat and the refund decision. app/schemas.py describes the event stream.
+
+docs/v2/api.md has the table of what a chat allows: the public demo (no site key), a
+widget, and a widget with a signed-in customer.
+"""
 
 import inspect
 import logging
@@ -7,20 +11,23 @@ import time
 from collections import deque
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from functools import lru_cache
 from threading import Lock
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.responses import StreamingResponse
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, StateSnapshot
 from starlette.background import BackgroundTask
 
 from app import refunds
-from app.agent import build_graph, chat_model
+from app.agent import TOOL_SETS, Mode, build_graph, chat_model
 from app.checkpoints import checkpointer
+from app.config import backend_origin, frontend_origin
+from app.customers import current_customer
 from app.schemas import (
     ChatRequest,
     DecisionRequest,
@@ -33,10 +40,18 @@ from app.schemas import (
     StreamEvent,
     TokenEvent,
 )
-from app.shops import current_shop, split_thread, thread_id
+from app.shops import (
+    KETTLE,
+    SiteKey,
+    current_shop,
+    shop_name,
+    split_thread,
+    thread_id,
+)
 from app.tracing import trace_settings
 
-CHATS_PER_MINUTE = 20  # for all visitors together
+CHATS_PER_MINUTE = 40  # for all shops together
+CHATS_PER_SHOP_PER_MINUTE = 20  # so that one shop cannot block the others
 ERROR_MESSAGE = "Something went wrong. Please try again."
 WAITING_MESSAGE = "Your refund request now waits for a staff member to approve it."
 
@@ -47,21 +62,52 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 ShopId = Annotated[str, Depends(current_shop)]
 
-# When each chat of the last minute started, oldest first.
-recent_chats: deque[float] = deque()
+# When each chat of the last minute started, and in which shop, oldest first.
+recent_chats: deque[tuple[float, str]] = deque()
 # Chats with a reply in progress, by thread id. In memory is enough: there is one server.
 running: set[str] = set()
 lock = Lock()  # for both: requests run in parallel threads
 
 
-def rate_limit() -> None:
+@dataclass(frozen=True)
+class Visitor:
+    mode: Mode
+    customer: str | None = None
+
+
+DEMO = Visitor("demo")
+
+
+def current_visitor(
+    customer: Annotated[str | None, Depends(current_customer)],
+    site_key: SiteKey = None,
+) -> Visitor:
+    if site_key is None:  # current_customer refuses a token without a site key
+        return DEMO
+    return Visitor("customer" if customer else "anonymous", customer)
+
+
+def allowed_origin(origin: Annotated[str | None, Header()] = None) -> None:
+    """A browser names the page that sends a request: the widget's iframe (this server)
+    or the demo page. Programs can send no origin or a false one, so this limits only
+    what other web pages can do with a visitor's browser."""
+    if origin is not None and origin not in (backend_origin(), frontend_origin()):
+        raise HTTPException(403, "This origin is not allowed.")
+
+
+def rate_limit(
+    shop_id: ShopId,
+    # Not used here: a request with a bad token is refused before it counts.
+    visitor: Annotated[Visitor, Depends(current_visitor)],
+) -> None:
     now = time.monotonic()
     with lock:
-        while recent_chats and recent_chats[0] <= now - 60:
+        while recent_chats and recent_chats[0][0] <= now - 60:
             recent_chats.popleft()
-        if len(recent_chats) >= CHATS_PER_MINUTE:
+        of_shop = sum(1 for _, shop in recent_chats if shop == shop_id)
+        if of_shop >= CHATS_PER_SHOP_PER_MINUTE or len(recent_chats) >= CHATS_PER_MINUTE:
             raise HTTPException(429, "Too many messages. Try again in a minute.")
-        recent_chats.append(now)
+        recent_chats.append((now, shop_id))
 
 
 def start_turn(thread: str) -> None:
@@ -94,13 +140,22 @@ def preparing(thread: str) -> Iterator[None]:
 
 
 @lru_cache
-def graph(shop_id: str) -> CompiledStateGraph:
-    """One per shop. Built on its first chat, so the app starts without the chat settings."""
-    return build_graph(chat_model(), checkpointer(shop_id))
+def _build(shop_id: str, mode: Mode) -> CompiledStateGraph:
+    models = chat_model(TOOL_SETS[mode])
+    return build_graph(models, checkpointer(shop_id), mode, shop_name(shop_id))
 
 
-def config_for(thread: str) -> dict:
-    return {"configurable": {"thread_id": thread}}
+def graph(shop_id: str, mode: Mode = "demo") -> CompiledStateGraph:
+    """One per shop and set of tools. Built on its first chat, so the app starts without
+    the chat settings."""
+    return _build(shop_id, mode)
+
+
+graph.cache_clear = _build.cache_clear
+
+
+def config_for(thread: str, customer: str | None = None) -> dict:
+    return {"configurable": {"thread_id": thread, "customer": customer}}
 
 
 def open_refund(state: StateSnapshot) -> dict | None:
@@ -113,10 +168,12 @@ def cites_a_source(reply: str, source_count: int) -> bool:
     return any(1 <= int(n) <= source_count for n in re.findall(r"\[(\d+)\]", reply))
 
 
-def run_graph(graph_input: dict | Command | None, thread: str) -> Iterator[StreamEvent]:
+def run_graph(
+    graph_input: dict | Command | None, thread: str, visitor: Visitor = DEMO
+) -> Iterator[StreamEvent]:
     """Run the graph until it finishes or pauses."""
-    agent = graph(split_thread(thread)[0])
-    config = config_for(thread)
+    agent = graph(split_thread(thread)[0], visitor.mode)
+    config = config_for(thread, visitor.customer)
     reply = ""
     last_step = None
     # "messages" mode yields the model's output piece by piece. "exit" saves the
@@ -167,10 +224,16 @@ def finish(events: Iterator[StreamEvent], thread: str) -> Generator[StreamEvent]
         yield DoneEvent()
 
 
-def reply_events(shop_id: str, request: ChatRequest) -> Generator[StreamEvent]:
-    turn = {"messages": [("user", request.message)], "refund": None}
+def reply_events(
+    shop_id: str, request: ChatRequest, visitor: Visitor = DEMO
+) -> Generator[StreamEvent]:
+    turn = {
+        "messages": [("user", request.message)],
+        "refund": None,
+        "customer": visitor.customer,
+    }
     thread = thread_id(shop_id, request.session_id)
-    return finish(run_graph(turn, thread), thread)
+    return finish(run_graph(turn, thread, visitor), thread)
 
 
 def decision_events(
@@ -213,19 +276,30 @@ def event_stream(
 
 # Plain defs: the database and the model calls block, so FastAPI must run them in
 # a thread. It does the same for the plain generators above.
-@router.post("/chat", dependencies=[Depends(rate_limit)])
-def chat(request: ChatRequest, shop_id: ShopId) -> StreamingResponse:
+@router.post("/chat", dependencies=[Depends(allowed_origin), Depends(rate_limit)])
+def chat(
+    request: ChatRequest,
+    shop_id: ShopId,
+    visitor: Annotated[Visitor, Depends(current_visitor)] = DEMO,
+) -> StreamingResponse:
     thread = thread_id(shop_id, request.session_id)
     with preparing(thread):
-        if open_refund(graph(shop_id).get_state(config_for(thread))):
+        state = graph(shop_id, visitor.mode).get_state(config_for(thread))
+        # The history can hold a customer's orders, so it stays with that customer.
+        if state.values and state.values.get("customer") != visitor.customer:
+            raise HTTPException(409, "This chat belongs to another sign-in. Start a new one.")
+        if open_refund(state):
             raise HTTPException(409, "A refund request is still waiting for a decision.")
-    return event_stream(reply_events(shop_id, request), thread)
+    return event_stream(reply_events(shop_id, request, visitor), thread)
 
 
 @router.post("/refund-requests/{request_id}/decision")
 def decide_refund(
     request_id: UUID, request: DecisionRequest, shop_id: ShopId
 ) -> StreamingResponse:
+    # Only for the public demo, where a visitor plays the staff too. Step 5 removes it.
+    if shop_id != KETTLE:
+        raise HTTPException(404, "There is no such refund request.")
     thread = thread_id(shop_id, request.session_id)
     with preparing(thread):
         graph(shop_id)  # if it cannot start, stop before anything is decided

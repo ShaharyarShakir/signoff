@@ -19,6 +19,14 @@ Python, `uv`, FastAPI, LangGraph. Agent logic is LangGraph only.
 - Commit `uv.lock`.
 - Read `docs/behaviour.md` before changing tools or the graph, and `docs/retrieval.md` before changing ingestion.
 
+## Chat widget
+
+- `app/widget.py`: `/widget.js`, the iframe's page `/widget`, and the shop's widget settings. `app/static/`: the script and the page. The chat in the page is `frontend/src/widget.tsx`.
+- `app/customers.py`: verifies customer tokens, and encrypts the shops' secrets with `SHOP_SECRETS_KEY`. Never log a token or a secret.
+- A chat has a mode (`app/agent.py`): `demo` (no site key), `anonymous` or `customer`. It decides the tools and the order rules in the prompt. The graph is cached per shop and mode, and a tool outside the mode never runs. The customer comes from the token only.
+- Until `cryptography` and `pyjwt` are in `pyproject.toml`, add `--with cryptography --with pyjwt` to every `uv run` that imports the app.
+- `../demo/serve.py`: two demo shop sites (see the README).
+
 ## Commands
 
 Run in `backend/`, inside `nix develop`.

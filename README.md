@@ -77,6 +77,33 @@ flowchart LR
 - **Chat models** are tried in order: Cloudflare Workers AI, Groq, OpenRouter. If one fails before it has written anything, the next one answers.
 - **Tracing** with Langfuse is optional. It shows the time and tokens of each step. Messages and replies are sent to Langfuse, but email addresses and session ids are hidden first.
 
+## Chat widget
+
+A shop adds the chat to its site with one script tag, with its public site key:
+
+```html
+<script src="https://<backend>/widget.js" data-site-key="pk_..."></script>
+```
+
+- The script adds a button and an iframe. A browser shows the iframe only on the shop's allowed domains (`frame-ancestors`).
+- The chat answers from that shop's documents only. It has no tools for orders or refunds.
+- For a signed-in customer, the shop's server signs a token with the shop's secret, and its page passes it on with `window.signoff.setCustomerToken(token)`, or `null` after a sign-out. Then the chat can look up that customer's orders. It cannot request refunds yet.
+- The token is a JWT signed with HS256. It has `sub` (the customer; for the demo orders, the email address), `shop`, `iat` and `exp`, and lives 15 minutes at most.
+- A shop admin sets the allowed domains (`PUT /shop/widget/domains`) and gets a new site key or secret (`POST /shop/keys/{kind}/rotate`). The secret is shown once and stored encrypted.
+
+**Two demo sites** run on your computer, on http://localhost:8001 and http://localhost:8002. Use a development database: the demo gives both shops a new secret. First set up the database and start `pnpm dev`, as below. Then, in `backend/`, make a key and add it to `backend/.env` as `SHOP_SECRETS_KEY`:
+
+```sh
+uv run --with cryptography python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Start the API, and in a second terminal the demo sites:
+
+```sh
+uv run --env-file .env --with cryptography --with pyjwt uvicorn app.main:app
+uv run --env-file .env --with cryptography --with pyjwt python ../demo/serve.py
+```
+
 ## Tech stack
 
 | Part | Built with |
@@ -207,7 +234,7 @@ It takes about two minutes. Add `-v` to see every reply.
 | Version 2: separate data per shop | Done |
 | Version 2: staff logins and roles | Done |
 | Version 2: document uploads | Next. Database tables in review |
-| Version 2: chat widget | Next. Database tables in review |
+| Version 2: chat widget | Built. Not deployed yet |
 
 ## Known limits
 

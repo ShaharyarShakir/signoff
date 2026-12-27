@@ -22,6 +22,8 @@ RETURN_DAYS = 30
 NO_MATCH = "No order matches that order number and email together."
 # Said outright, because models like to promise that somebody will look at it.
 NO_REQUEST = "No refund request was created. "
+# For a signed-in customer. The same for another customer's order and for none.
+NOT_THEIRS = "This customer has no order with that number."
 
 
 @dataclass
@@ -74,11 +76,15 @@ def _public(request: RefundRequest, order: Order) -> RefundRequestOut:
     )
 
 
-def describe_order(shop_id: str, order_id: int, email: str) -> str:
+def describe_order(
+    shop_id: str, order_id: int, email: str, not_found: str = NO_MATCH
+) -> str:
+    """The order with this number and email. For a signed-in customer of a demo shop,
+    the email is their customer id: the demo orders have no other."""
     with shop_session(shop_id) as session:
         order = _find_order(session, shop_id, order_id, email)
         if order is None:
-            return NO_MATCH
+            return not_found
         delivered = f", delivered on {order.delivered_on}" if order.delivered_on else ""
         if order.status == "shipped":
             delivered = ", not delivered yet. The arrival date and shipping method are not known"

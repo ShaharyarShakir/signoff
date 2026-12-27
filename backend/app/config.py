@@ -21,6 +21,16 @@ def admin_database_url() -> str:
     return _required_url("ADMIN_DATABASE_URL")
 
 
+def frontend_origin() -> str:
+    """Where the page and the script of the widget are: the site on Netlify."""
+    return os.environ.get("FRONTEND_ORIGIN", "http://localhost:5173").rstrip("/")
+
+
+def backend_origin() -> str:
+    """This server's own address. Render sets the variable by itself."""
+    return os.environ.get("RENDER_EXTERNAL_URL", "http://localhost:8000").rstrip("/")
+
+
 def cloudflare_setting(name: str) -> str:
     value = os.environ.get(name)
     if not value:

@@ -12,6 +12,7 @@ START -> retrieve -> answer -> END
 import logging
 import os
 from dataclasses import asdict
+from typing import Literal
 
 from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import (
@@ -23,6 +24,7 @@ from langchain_core.messages import (
     trim_messages,
 )
 from langchain_core.runnables import Runnable, RunnableConfig
+from langchain_core.tools import BaseTool
 from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, MessagesState, StateGraph
@@ -32,8 +34,8 @@ from pydantic import ValidationError
 
 from app.retrieval import search
 from app.schemas import RefundRequestOut
-from app.shops import split_thread
-from app.tools import TOOLS
+from app.shops import KETTLE_NAME, split_thread
+from app.tools import CUSTOMER_TOOLS, TOOLS
 
 MAX_REPLY_TOKENS = 600  # per model call
 MAX_HISTORY = 20  # messages the model sees, so long chats stay within its limits
@@ -44,7 +46,7 @@ CLOUDFLARE_URL = "https://api.cloudflare.com/client/v4/accounts/{}/ai/v1"
 GROQ_URL = "https://api.groq.com/openai/v1"
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
 
-PROMPT = """You are the support assistant of Kettle & Co, an online shop.
+PROMPT = """You are the support assistant of {shop}, an online shop.
 
 Answer questions about the shop's policies only from the numbered documents below.
 After a sentence that states a policy, cite the document that says it, as [1] or [2].
@@ -57,7 +59,22 @@ Write like a friendly person in a chat: one to three short sentences, in plain t
 Answer the question first. Add an exception only if it matters for this question.
 Do not use lists, headings, bold text or other Markdown.
 
-Orders and refunds:
+{orders}
+
+Documents:
+
+{documents}"""
+
+# What the chat may do. "demo" is the public demo page, the other two are a widget.
+Mode = Literal["demo", "anonymous", "customer"]
+TOOL_SETS: dict[Mode, list[BaseTool]] = {
+    "demo": TOOLS,
+    "anonymous": [],
+    "customer": CUSTOMER_TOOLS,
+}
+# The part of the prompt about orders must match the tools.
+ORDER_RULES: dict[Mode, str] = {
+    "demo": """Orders and refunds:
 - Facts about an order come only from the tools. They need the order number and the
   email address of the order. Ask the customer for what is missing. Never guess it.
 - Do not use the documents to guess when an order arrives or how it was shipped.
@@ -66,11 +83,20 @@ Orders and refunds:
   reason if it is missing. A staff member decides, not you.
 - Say that a refund is approved only if a tool result says so. If a tool says no, tell
   the customer why, and do not offer or promise a review.
-- Never put a number like [1] after a fact that came from a tool.
-
-Documents:
-
-{documents}"""
+- Never put a number like [1] after a fact that came from a tool.""",
+    "anonymous": """Orders and refunds:
+- In this chat you cannot look up orders, or request or make a refund. Say so if the
+  customer asks. Never state a fact about an order, and do not promise a refund.""",
+    "customer": """Orders and refunds:
+- The customer is signed in. Facts about an order come only from lookup_order. It needs
+  the order number. Ask for it if it is missing. Never guess it. Do not ask for an email
+  address: it shows only this customer's orders.
+- Do not use the documents to guess when an order arrives or how it was shipped.
+- Call a tool without announcing it. Write to the customer after you have its result.
+- In this chat you cannot request or make a refund. Say so if the customer asks, and do
+  not promise one.
+- Never put a number like [1] after a fact that came from a tool.""",
+}
 
 logger = logging.getLogger(__name__)
 # At INFO, httpx2 logs every request URL, and Cloudflare's has the account id.
@@ -86,13 +112,15 @@ class State(MessagesState):
     # This turn's refund request, if any: a RefundRequestOut as a plain dict, plus
     # the tool_call_id that its result must answer. chat.py clears it each turn.
     refund: dict | None
+    # The signed-in customer of this chat, or None. The first message fixes it.
+    customer: str | None
 
 
 # A provider's name for the log, and its model with the tools bound to it.
 Providers = list[tuple[str, Runnable[LanguageModelInput, AIMessageChunk]]]
 
 
-def chat_model() -> Providers:
+def chat_model(tools: list[BaseTool] = TOOLS) -> Providers:
     """The providers that have all their variables set, in the order to try them.
 
     All three speak the OpenAI API, so one class covers them.
@@ -126,7 +154,7 @@ def chat_model() -> Providers:
                 timeout=TIMEOUT_SECONDS,
                 max_retries=0,  # try the next provider instead
                 use_responses_api=False,  # all three offer Chat Completions
-            ).bind_tools(TOOLS),
+            ),
         )
         for name, base_url, api_key, model in providers
         if base_url and api_key and model
@@ -135,7 +163,9 @@ def chat_model() -> Providers:
         message = "No chat provider is set. See backend/.env.example."
         logger.error(message)
         raise RuntimeError(message)
-    return models
+    if not tools:  # the providers refuse an empty list of tools
+        return models
+    return [(name, model.bind_tools(tools)) for name, model in models]
 
 
 def retrieve(state: State, config: RunnableConfig) -> dict:
@@ -161,9 +191,12 @@ def recent(messages: list[AnyMessage]) -> list[AnyMessage]:
     )
 
 
-def use_tools(state: State, config: RunnableConfig) -> dict:
-    """Run the model's tool calls. A failed call becomes a message to the model."""
-    tools = {tool.name: tool for tool in TOOLS}
+def use_tools(state: State, config: RunnableConfig, allowed: list[BaseTool]) -> dict:
+    """Run the model's tool calls. A failed call becomes a message to the model.
+
+    Only the tools of this chat run, whatever the model asks for.
+    """
+    tools = {tool.name: tool for tool in allowed}
     results = []
     refund = None
     for call in state["messages"][-1].tool_calls:
@@ -219,15 +252,27 @@ def after_tools(state: State) -> str:
 
 
 def build_graph(
-    models: Providers, checkpointer: BaseCheckpointSaver
+    models: Providers,
+    checkpointer: BaseCheckpointSaver,
+    mode: Mode = "demo",
+    shop_name: str = KETTLE_NAME,
 ) -> CompiledStateGraph:
+    """The models must have the tools of this mode bound: chat_model(TOOL_SETS[mode])."""
+
+    def run_tools(state: State, config: RunnableConfig) -> dict:
+        return use_tools(state, config, TOOL_SETS[mode])
+
     def answer(state: State) -> dict:
         documents = "\n\n".join(
             f"[{n}] {source['file_name']} > {source['heading']}\n{source['text']}"
             for n, source in enumerate(state["sources"], start=1)
         )
         # The documents go into this call only, not into the saved history.
-        system = SystemMessage(PROMPT.format(documents=documents or "(none for this reply)"))
+        system = SystemMessage(PROMPT.format(
+            shop=shop_name,
+            orders=ORDER_RULES[mode],
+            documents=documents or "(none for this reply)",
+        ))
         messages = [system, *recent(state["messages"])]
         for name, model in models:
             reply = None
@@ -255,7 +300,7 @@ def build_graph(
     graph = StateGraph(State)
     graph.add_node("retrieve", retrieve)
     graph.add_node("answer", answer)
-    graph.add_node("tools", use_tools)
+    graph.add_node("tools", run_tools)
     graph.add_node("approval", approval)
     graph.add_edge(START, "retrieve")
     graph.add_edge("retrieve", "answer")

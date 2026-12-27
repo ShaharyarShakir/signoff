@@ -37,7 +37,7 @@ def clean(monkeypatch):
 
 
 def use(monkeypatch, model):
-    monkeypatch.setattr(chat, "chat_model", lambda: [("Fake", model)])
+    monkeypatch.setattr(chat, "chat_model", lambda *tools: [("Fake", model)])
     return model
 
 
