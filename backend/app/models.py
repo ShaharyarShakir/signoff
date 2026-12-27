@@ -1,17 +1,19 @@
 """Our database tables. After a change, add a migration (see backend/CLAUDE.md).
 
-Every row belongs to a shop. The migrations add row-level security, which Alembic does
-not compare with this file.
+Every row belongs to a shop, except logins: the app reaches those only through the
+functions of migration 0003. The migrations also add row-level security. Alembic
+compares neither with this file.
 
 Two libraries create their own tables, which are not listed here: LlamaIndex
 ("data_chunks") and LangGraph (its checkpoints). See app/library_tables.py.
 """
 
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
     CheckConstraint,
+    DateTime,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
@@ -91,3 +93,33 @@ class RefundRequest(Base):
     session_id: Mapped[UUID]
     reason: Mapped[str]
     status: Mapped[str] = mapped_column(default="pending")
+
+
+class User(Base):
+    """A staff account. A shop admin has one shop, a platform admin has none."""
+
+    __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint("email = lower(email)", name="email_lowercase"),
+        CheckConstraint("role IN ('shop_admin', 'platform_admin')", name="role"),
+        CheckConstraint(
+            "(role = 'shop_admin') = (shop_id IS NOT NULL)", name="shop_admin_has_shop"
+        ),
+        Index("uq_users_email", "email", unique=True),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    email: Mapped[str]
+    password_hash: Mapped[str]
+    role: Mapped[str]
+    shop_id: Mapped[str | None] = mapped_column(ForeignKey("shops.id"))
+
+
+class LoginSession(Base):
+    """One signed-in browser. Holds only a hash, so a leaked table opens no session."""
+
+    __tablename__ = "login_sessions"
+
+    token_hash: Mapped[str] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

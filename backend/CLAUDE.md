@@ -6,8 +6,9 @@ Python, `uv`, FastAPI, LangGraph. Agent logic is LangGraph only.
 - `app/agent.py`: the graph, the prompt and the chat model. `app/tools.py`: the tools the model can call. `app/refunds.py`: the refund rules and decisions.
 - `app/chat.py`: `POST /chat`, the refund decision, the event stream and the rate limit. `app/checkpoints.py`: saves chats in Postgres.
 - `app/shops.py`: which shop a request belongs to. `app/db.py`: the app's connection, limited to one shop, and the admin's.
+- `app/auth.py`: staff logins, sessions and the role checks. `app/staff.py`: the dashboard endpoints. Put every new one on `shop_router` or `platform_router`, which check the role, and take the shop from `StaffShop`. `app/accounts.py`: the command that creates accounts.
 - `app/library_tables.py`: creates and protects the tables of LangGraph and LlamaIndex.
-- Every new table needs a `shop_id`, a row-level security policy and a grant to `signoff_app`, in its migration. Add it to `TABLES` in `tests/test_isolation.py`. Queries also filter by shop.
+- Every new table needs a `shop_id`, a row-level security policy and a grant to `signoff_app`, in its migration. Add it to `TABLES` in `tests/test_isolation.py`. Queries also filter by shop. The exceptions are `users` and `login_sessions`: the app has no rights on them, only on the functions of migration `0003`.
 - `app/tracing.py`: optional Langfuse tracing, and what it hides before sending.
 - `app/models.py`: our tables. `migrations/`: Alembic migrations for them.
 - `app/schemas.py`: the API contract, with the stream and error rules.
@@ -27,6 +28,7 @@ Run in `backend/`, inside `nix develop`.
 - `uv run --env-file .env alembic upgrade head`: create or update our tables. Add `--sql` to print the SQL instead. `alembic downgrade -1` undoes one migration.
 - `uv run --env-file .env alembic revision --autogenerate -m "what changed"`: write a migration after changing `app/models.py`. Read it before running it: Alembic misses CHECK constraints and sees a rename as a drop and an add.
 - `uv run --env-file .env python -m app.seed`: reset the demo orders. Run the migrations first. Deletes all orders and refund requests.
+- `uv run --env-file .env python -m app.accounts EMAIL --shop SHOP_ID` (or `--platform`): create a staff account, or change its password. Asks for the password, so the owner runs it.
 - `uv run --env-file .env python -m evals.run`: eval scores, in about two minutes. Seed first. Add `-v` to print every reply. Development database only.
 - `uv run --env-file .env --group ingest python -m app.ingest`: replace the document chunks. Laptop only.
 - `POST /chat` needs `DATABASE_URL`, the Cloudflare account id and token, and at least one chat provider (see `.env.example`). Create the tables for chats and chunks once per database, after the migrations: `uv run --env-file .env python -m app.library_tables`.

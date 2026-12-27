@@ -121,6 +121,35 @@ To go back:
 
 Chats from before the move start again from empty.
 
+## Move the live site to version 2, step 2
+
+Once, **before** merging the PR of this step. The migration only adds two tables and five functions, so the old code keeps working. In `backend/` of this step's worktree, inside `nix develop`:
+
+1. Set `ENV` to the folder with `.env` and `.env.live`, and check that this prints the live host:
+
+   ```sh
+   ENV=/path/to/signoff/backend
+   uv run --env-file $ENV/.env --env-file $ENV/.env.live python -c "from app.db import admin_engine; print(admin_engine().url.host)"
+   ```
+
+2. Add the tables:
+
+   ```sh
+   uv run --env-file $ENV/.env --env-file $ENV/.env.live alembic upgrade head
+   ```
+
+3. Merge the PR, and check that both deploys start. If the backend's does not, start it by hand.
+4. Create the accounts, one command each. They ask for a password:
+
+   ```sh
+   uv run --env-file $ENV/.env --env-file $ENV/.env.live python -m app.accounts EMAIL --shop kettle-and-co
+   uv run --env-file $ENV/.env --env-file $ENV/.env.live python -m app.accounts EMAIL --platform
+   ```
+
+5. Open `/health` on the Render address first, to wake the backend: Netlify waits only 26 seconds. Then check that `https://signoff-demo.netlify.app/api/health` answers `{"status":"ok"}`, and `/api/auth/me` answers 401.
+
+To go back: deploy the commit before the merge, then run `alembic downgrade 0002` with the same two files. This deletes the accounts.
+
 ## Reset the demo orders
 
 Run by hand after someone refunds order 1001, in `backend/`, inside `nix develop`. It deletes all orders and refund requests, then adds the demo orders again. Check the target first, with the two host commands above.

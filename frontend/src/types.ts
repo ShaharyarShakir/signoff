@@ -34,3 +34,20 @@ export type StreamEvent =
   | { type: 'refund_request'; refund_request: RefundRequest }
   | { type: 'done' }
   | { type: 'error'; message: string }
+
+export type LoginRequest = {
+  email: string
+  password: string
+}
+
+// Use the role to choose a screen, never to allow anything: the server checks it.
+export type Staff = {
+  email: string
+  role: 'shop_admin' | 'platform_admin'
+  shop_id: string | null
+}
+
+export type Shop = {
+  id: string
+  name: string
+}

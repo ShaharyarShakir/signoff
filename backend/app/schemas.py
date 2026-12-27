@@ -3,6 +3,8 @@
 POST /chat                           ChatRequest      -> event stream
 POST /refund-requests/{id}/decision  DecisionRequest  -> event stream
 
+The staff endpoints, with the ones that later steps add, are in docs/v2/api.md.
+
 Session: the browser makes a random session_id once per page load and sends it
 in every body. It is also the LangGraph thread_id. Whoever knows it owns the
 session, so never put it in a prompt, a log or an error message.
@@ -96,3 +98,24 @@ StreamEvent = Annotated[
     Field(discriminator="type"),
 ]
 stream_event_adapter: TypeAdapter[StreamEvent] = TypeAdapter(StreamEvent)
+
+
+# Staff
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=1, max_length=200)
+
+
+class StaffOut(BaseModel):
+    """Who is signed in. The page uses it to choose a screen, never to allow anything."""
+
+    email: str
+    role: Literal["shop_admin", "platform_admin"]
+    shop_id: str | None
+
+
+class ShopOut(BaseModel):
+    id: str
+    name: str

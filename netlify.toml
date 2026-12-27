@@ -7,3 +7,12 @@
 [build.environment]
   # Node 24 still has Corepack, which installs the pnpm version in package.json.
   NODE_VERSION = "24"
+
+# Staff pages call the backend through this address, so that its login cookie belongs to
+# the site itself. Browsers may block a cookie from another domain. Netlify stops waiting
+# after 26 seconds, so the chat calls the backend directly.
+[[redirects]]
+  from = "/api/*"
+  to = "https://signoff-api-ggnt.onrender.com/:splat"
+  status = 200
+  force = true
