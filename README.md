@@ -205,7 +205,9 @@ It takes about two minutes. Add `-v` to see every reply.
 | Evals (30 cases) | Done |
 | Tracing with Langfuse | Done |
 | Version 2: separate data per shop | Done |
-| Version 2: staff logins and roles | In review |
+| Version 2: staff logins and roles | Done |
+| Version 2: document uploads | Next. Database tables in review |
+| Version 2: chat widget | Next. Database tables in review |
 
 ## Known limits
 

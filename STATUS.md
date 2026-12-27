@@ -19,7 +19,11 @@ Steps 0, 1, 2, deployment rules, parallel setup and the API and database contrac
 
 Remind the owner at the start of each session.
 
-- [ ] In the Render service settings, check Git Credentials and pick the repo again from the connected account. Merges still start no deploy.
+- [ ] Merge the contract PR of steps 3 and 4. The builders start after that.
+- [ ] Before merging step 3 or step 4: add migration `0004` to the live database (`docs/deploy.md`, "Move the live site to version 2, steps 3 and 4").
+- [ ] Before step 6: create the staff accounts (`docs/deploy.md`). The email addresses can be made up.
+
+The owner has exams until about 2027-01-04. Ask only what cannot be decided without them.
 
 `v1.0` is tagged on commit `8b1f5d3`.
 
@@ -43,7 +47,8 @@ Decisions of step 1:
 - The shop is part of the LangGraph `thread_id`, and in the metadata of each document chunk. The libraries own those tables, so we cannot add columns to them.
 - Until step 2 brings logins, `current_shop()` always returns the first demo shop.
 
-- Step 2, staff logins and roles: in review. **Before merging, add migration `0003` to the live database** (`docs/deploy.md`, "Move the live site to version 2, step 2"). It is on the Neon development branch `dev-v2` already.
+- Step 2, staff logins and roles: merged (#27) and live since 2026-12-27. Migration `0003` is on the live database: a false login cookie gets 401 there, not 500. A real login was tested on the development database only, for both roles.
+- Steps 3 and 4: the contract is in review. It adds the tables and shapes, without behaviour.
 
 Decisions of step 2:
 
@@ -54,7 +59,17 @@ Decisions of step 2:
 - The login limit counts all logins together: 10 per minute. Somebody could use it up and block the staff for a while. A limit per address would not help, because a caller can fake its address. Look at this again in step 5, when only signed-in staff can approve refunds.
 - Staff pages use `/api` on the Netlify address, so browsers do not treat the login cookie as one from another site.
 - The public staff panel stays until step 5. The owner chose this.
-- The database tables of steps 3 and 4 are not here. They need a small PR before those steps start in parallel.
+
+Decisions of the contract for steps 3 and 4, made by the agents while the owner has exams:
+
+- Deleting a document deletes its chunks with a database trigger. So the app still may only read chunks. A chunk names its document as `upload_id`, because LlamaIndex overwrites `document_id`.
+- The app can store a file, but cannot read it back or change its status. Only the worker can.
+- The worker is a command that empties the queue and stops. One that keeps asking would keep the Neon database awake.
+- The site keys of the demo shops are fixed in the migration. They are public by design.
+- Allowed domains are exact addresses, without wildcards.
+- A shop's secret for customer tokens is encrypted with Fernet. Its key will be `SHOP_SECRETS_KEY` on Render, needed when step 4 goes live.
+- Without a site key, `POST /chat` stays the public demo of version 1 until step 5.
+- The widget cannot ask for refunds until step 5. Until then visitors approve refunds themselves, which is fine only on the demo page.
 
 Audit of v1 on 2026-12-26:
 
@@ -64,7 +79,7 @@ Audit of v1 on 2026-12-26:
 | Step 6, evals | Done (#21) |
 | Step 6, Langfuse tracing | Done (#23). Live traces confirmed |
 | Step 7, frontend | Live, on the newest commit |
-| Step 7, backend | Live on #25, which includes version 2, step 1. A merge started no deploy, although Render's GitHub app has access to all repos. The service may be connected to the public repo address instead of the GitHub account (not confirmed) |
+| Step 7, backend | Live on #27, which includes version 2, step 2. Merges start a deploy again since 2026-12-27 |
 | Branch protection for `main` | On since 2026-12-26: ruleset `protect main`, with no bypass. It requires a PR, and blocks force pushes and deletion |
 | Step 8, MCP server | Not built. It was a stretch goal, so it does not block `v1.0` |
 | The old name `countersign` | In no file. Only two folders of merged worktrees still have it |

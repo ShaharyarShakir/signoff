@@ -51,3 +51,25 @@ export type Shop = {
   id: string
   name: string
 }
+
+export type ShopDocument = {
+  id: string
+  file_name: string
+  size_bytes: number
+  status: 'pending' | 'ready' | 'failed'
+  uploaded_at: string
+}
+
+// allowed_domains are exact origins, such as https://shop.example
+export type WidgetSettings = {
+  site_key: string
+  allowed_domains: string[]
+}
+
+export type DomainsRequest = {
+  allowed_domains: string[]
+}
+
+export type NewKey = {
+  key: string
+}

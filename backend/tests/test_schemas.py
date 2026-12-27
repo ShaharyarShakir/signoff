@@ -3,7 +3,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from app.schemas import ChatRequest, stream_event_adapter
+from app.schemas import ChatRequest, DomainsRequest, stream_event_adapter
 
 REFUND_REQUEST = {
     "id": str(uuid4()),
@@ -39,3 +39,33 @@ def test_unknown_event_is_rejected():
 def test_chat_message_length_is_limited(message):
     with pytest.raises(ValidationError):
         ChatRequest(session_id=uuid4(), message=message)
+
+
+@pytest.mark.parametrize(
+    "domain",
+    ["https://shop.example", "https://a.b-c.example:8443", "http://localhost:5174"],
+)
+def test_an_exact_origin_is_an_allowed_domain(domain):
+    assert DomainsRequest(allowed_domains=[domain]).allowed_domains == [domain]
+
+
+@pytest.mark.parametrize(
+    "domain",
+    [
+        "shop.example",
+        "http://shop.example",
+        "https://*.example",
+        "https://shop.example/",
+        "https://Shop.example",
+        "https://shop.example\n",
+        "https://shop.example; script-src *",
+        "https://shop.example https://evil.example",
+        "https://user@shop.example",
+        "http://localhost.evil.example",
+        "null",
+        "*",
+    ],
+)
+def test_anything_else_is_not(domain):
+    with pytest.raises(ValidationError):
+        DomainsRequest(allowed_domains=[domain])

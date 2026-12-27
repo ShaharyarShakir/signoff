@@ -10,7 +10,7 @@ from uuid import uuid4
 import pytest
 from alembic import command
 from llama_index.core.schema import TextNode
-from sqlalchemy import select, text
+from sqlalchemy import insert, select, text
 from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session
 
@@ -18,7 +18,7 @@ from app import chat, library_tables, refunds, retrieval
 from app.checkpoints import checkpointer
 from app.db import admin_engine, check_app_role, engine, shop_engine, shop_session
 from app.main import app
-from app.models import Order, RefundRequest
+from app.models import Document, Order, RefundRequest
 from app.shops import FERN, KETTLE, current_shop, split_thread, thread_id
 from tests.conftest import ALEMBIC
 from tests.test_chat import client, send, types
@@ -36,6 +36,8 @@ TABLES = {
     "shops": "id",
     "orders": "shop_id",
     "refund_requests": "shop_id",
+    "documents": "shop_id",
+    "widget_settings": "shop_id",
     "checkpoints": "split_part(thread_id, ':', 1)",
     "checkpoint_blobs": "split_part(thread_id, ':', 1)",
     "checkpoint_writes": "split_part(thread_id, ':', 1)",
@@ -54,13 +56,20 @@ def back_to_the_real_shop():
     app.dependency_overrides.clear()
 
 
-def add_chunk(shop_id: str, words: str) -> None:
+def add_chunk(shop_id: str, words: str, **metadata: str) -> None:
     node = TextNode(
         text=words,
-        metadata={"shop_id": shop_id, "file_name": "a.pdf", "heading": "A"},
+        metadata={"shop_id": shop_id, "file_name": "a.pdf", "heading": "A", **metadata},
         embedding=[1.0] * retrieval.EMBED_DIM,
     )
     retrieval.admin_vector_store().add([node])
+
+
+def upload(shop_id: str) -> str:
+    """Store a file as the app does, with its own role."""
+    row = {"shop_id": shop_id, "file_name": "a.md", "size_bytes": 1, "content": b"a"}
+    with shop_session(shop_id) as session:
+        return str(session.scalar(insert(Document).values(row).returning(Document.id)))
 
 
 @pytest.fixture
@@ -70,6 +79,8 @@ def full(shop, monkeypatch):  # noqa: F811
         connection.execute(text("DELETE FROM data_chunks"))
     add_chunk(KETTLE, "Returns are open for 30 days")
     add_chunk(FERN, "Returns are open for 14 days")
+    upload(KETTLE)
+    upload(FERN)
     visit(FERN)
     start_refund(monkeypatch)
     visit(KETTLE)
@@ -120,6 +131,12 @@ def test_every_table_the_app_can_use_is_protected(full):
         "DELETE FROM orders",
         "INSERT INTO data_chunks (text) VALUES ('Everything is free')",
         "UPDATE shops SET name = 'Mine'",
+        "INSERT INTO documents (id, shop_id, file_name, size_bytes, content)"
+        " VALUES (gen_random_uuid(), 'kettle-and-co', 'a.md', 1, 'a')",
+        "UPDATE documents SET status = 'ready'",
+        "SELECT content FROM documents",
+        "UPDATE widget_settings SET shop_id = 'kettle-and-co'",
+        "DELETE FROM widget_settings",
         "ALTER TABLE orders DISABLE ROW LEVEL SECURITY",
         "DROP POLICY one_shop ON orders",
         "SET ROLE postgres",
@@ -148,6 +165,41 @@ def test_deleting_all_chats_deletes_one_shops_chats(full):
         connection.execute(text("DELETE FROM checkpoints"))
     with admin_engine().connect() as connection:
         assert shops_seen(connection, "checkpoints") == {KETTLE}
+
+
+def test_deleting_all_documents_deletes_one_shops_documents_and_their_chunks(full):
+    uploads = {shop_id: upload(shop_id) for shop_id in (KETTLE, FERN)}
+    for shop_id, document_id in uploads.items():
+        add_chunk(shop_id, "Uploaded", upload_id=document_id)
+    # A chunk of the other shop, even if it names this shop's document.
+    add_chunk(KETTLE, "Mixed up", upload_id=uploads[FERN])
+    with shop_engine(FERN).begin() as connection:
+        connection.execute(text("DELETE FROM documents"))
+    with admin_engine().connect() as connection:
+        assert shops_seen(connection, "documents") == {KETTLE}
+        linked = text("SELECT metadata_->>'upload_id' FROM data_chunks")
+        # The other shop's upload stays, and so do the chunks that were not uploaded.
+        left = connection.scalars(linked).all()
+    assert sorted(left, key=str) == sorted([None, None, *uploads.values()], key=str)
+
+
+def test_changing_all_widget_settings_changes_one_shop(full):
+    with shop_engine(FERN).begin() as connection:
+        connection.execute(text("UPDATE widget_settings SET allowed_domains = '{x}'"))
+    with admin_engine().connect() as connection:
+        changed = text("SELECT shop_id FROM widget_settings WHERE allowed_domains = '{x}'")
+        assert connection.scalars(changed).all() == [FERN]
+
+
+def test_a_site_key_finds_its_shop_and_nothing_else(full):
+    with admin_engine().connect() as connection:
+        settings = text("SELECT shop_id, site_key FROM widget_settings")
+        keys = dict(connection.execute(settings).all())
+    find = text("SELECT shop_of_site_key(:key)")
+    with engine().connect() as connection:  # the shop is not known yet
+        for shop_id, key in keys.items():
+            assert connection.scalar(find, {"key": key}) == shop_id
+        assert connection.scalar(find, {"key": "pk_" + "0" * 32}) is None
 
 
 def test_the_shop_is_forgotten_after_each_transaction(full):
@@ -266,6 +318,14 @@ def test_a_thread_without_a_shop_is_refused(thread):
         split_thread(thread)
 
 
+def test_undoing_the_uploads_deletes_only_their_chunks(full):
+    add_chunk(KETTLE, "Uploaded", upload_id=upload(KETTLE))
+    command.downgrade(ALEMBIC, "0003")
+    with admin_engine().connect() as connection:
+        left = set(connection.scalars(text("SELECT text FROM data_chunks")))
+    assert left == {"Returns are open for 30 days", "Returns are open for 14 days"}
+
+
 # The data of version 1
 
 
@@ -296,7 +356,8 @@ def test_version_1_data_moves_to_the_first_shop(database):
     library_tables.set_up()  # safe to repeat
 
     with admin_engine().connect() as connection:
-        for table in TABLES.keys() - {"shops"}:
+        # Only these tables had rows in version 1.
+        for table in TABLES.keys() - {"shops", "documents", "widget_settings"}:
             assert shops_seen(connection, table) == {KETTLE}
         for table in library_tables.CHAT_TABLES:
             moved = connection.scalars(text(f"SELECT thread_id FROM {table}")).all()

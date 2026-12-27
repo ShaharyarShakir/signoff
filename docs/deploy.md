@@ -150,6 +150,18 @@ Once, **before** merging the PR of this step. The migration only adds two tables
 
 To go back: deploy the commit before the merge, then run `alembic downgrade 0002` with the same two files. This deletes the accounts.
 
+## Move the live site to version 2, steps 3 and 4
+
+Once, before merging the PR of step 3 or step 4, whichever comes first. The migration only adds two tables, two functions and a trigger, so the old code keeps working. In `backend/`, inside `nix develop`, on a commit that has the migration:
+
+```sh
+ENV=/path/to/signoff/backend
+uv run --env-file $ENV/.env --env-file $ENV/.env.live python -c "from app.db import admin_engine; print(admin_engine().url.host)" # must be the live host
+uv run --env-file $ENV/.env --env-file $ENV/.env.live alembic upgrade head
+```
+
+To go back: first deploy the last commit before steps 3 and 4, then run `alembic downgrade 0003` with the same two files, on a commit that has `0004`. This deletes the uploaded documents, their chunks and the widget settings.
+
 ## Reset the demo orders
 
 Run by hand after someone refunds order 1001, in `backend/`, inside `nix develop`. It deletes all orders and refund requests, then adds the demo orders again. Check the target first, with the two host commands above.

@@ -245,15 +245,19 @@ def test_the_app_cannot_touch_the_accounts_directly(staff, statement):
             connection.execute(text(statement))
 
 
-def test_only_the_app_may_run_the_login_functions(staff):
+def test_only_the_app_may_run_the_functions(staff):
     query = text(
         "SELECT p.proname, p.proacl::text FROM pg_proc p"
         " WHERE p.prosecdef AND p.pronamespace = 'public'::regnamespace"
     )
     with admin_engine().connect() as connection:
         functions = dict(connection.execute(query).all())
+    # A trigger runs this one. Nobody may call it, the app neither.
+    trigger_rights = functions.pop("delete_document_chunks")
+    assert "signoff_app" not in trigger_rights
+    assert not re.search(r"[{,]=X", trigger_rights)
     names = {"find_login", "start_session", "find_session", "end_session", "all_shops"}
-    assert functions.keys() == names
+    assert functions.keys() == names | {"shop_of_site_key"}
     for rights in functions.values():
         assert "signoff_app=X" in rights
         assert not re.search(r"[{,]=X", rights)  # an empty name means everyone

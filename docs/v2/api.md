@@ -1,6 +1,6 @@
 # API of version 2
 
-The shapes that steps 3 to 6 build. An endpoint marked "step 2" exists. If a step needs another shape, change this file first, in its own PR (`docs/parallel.md`).
+The shapes that steps 3 to 6 build. An endpoint marked "step 2" exists. The tables and shapes of steps 3 and 4 exist too, without behaviour. If a step needs another shape, change this file first, in its own PR (`docs/parallel.md`).
 
 ## Who is asking
 
@@ -46,7 +46,8 @@ The shapes that steps 3 to 6 build. An endpoint marked "step 2" exists. If a ste
 
 - `RefundRequest`: as in `backend/app/schemas.py`
 - The `id` of a chat is made for the dashboard. It is never the `session_id`, so the tables need a row per chat with its own id and `started_at`.
-- `Document`: `{id, file_name, size_bytes, status: "pending", "ready" or "failed", uploaded_at}`
+- `Document`: `{id, file_name, size_bytes, status: "pending", "ready" or "failed", uploaded_at}`. While the worker reads a file, it is still `pending`.
+- `allowed_domains`: at most 20 exact origins, such as `https://shop.example`. No path and no wildcard. HTTP only for `localhost` and `127.0.0.1`.
 
 ## Platform dashboard, role `platform_admin`
 
@@ -60,6 +61,7 @@ The shapes that steps 3 to 6 build. An endpoint marked "step 2" exists. If a ste
 | Endpoint | Reply |
 |---|---|
 | `GET /widget?site_key=...` | The HTML page for the iframe. Its `frame-ancestors` header lists the shop's `allowed_domains`, so a browser shows it only on those sites. 404: unknown site key |
+| `GET /widget.js` | The script for the shop's site. It adds the iframe |
 
 - `widget.js` adds the iframe. The page inside it comes from the backend, because Netlify cannot send a different header for each shop.
 - The chat's requests come from the iframe, so their origin is the backend's own address, not the shop's site. `/chat` accepts that origin and the demo page's, and no other. It cannot check the shop's domain: `frame-ancestors` does that.
@@ -71,6 +73,18 @@ The shapes that steps 3 to 6 build. An endpoint marked "step 2" exists. If a ste
 |---|---|---|---|
 | `POST /chat` | `{session_id, message}` | Event stream, as now | 4 adds the site key and token |
 | `POST /chat/resume` | `{session_id}` | Event stream, or an error. See below | 5 |
+
+What `POST /chat` allows from step 4:
+
+| The request has | The chat can use |
+|---|---|
+| No site key and no token | Everything, as in version 1, but only for Kettle & Co. This is the public demo page, until step 5 |
+| A site key | The shop's documents. No tools |
+| A site key and a customer token | Also `lookup_order`, only for the orders of that customer. `request_refund` waits for step 5: until then a visitor could approve their own refund |
+
+- The customer token is a JWT, signed with HS256 and the shop's secret. It has `sub` (the customer), `shop`, `iat` and `exp`, and lives 15 minutes at most. The orders of the demo shops have no customer id, so there `sub` is the email address of the order.
+- A bad token, or a token without a site key, gets 401, never a chat without a customer.
+- The first message of a chat fixes its customer, or that it has none. Any other customer gets 409, and so does a chat without a customer that gets one. The widget then starts a new `session_id`. A renewed token with the same `sub` continues the chat.
 
 In version 1 the visitor decides, and the reply runs in the same request. From step 5, staff decide in the dashboard and do not know the customer's `session_id`. So the decision only saves the result, and the customer's page asks for the reply with `resume` until it gets one:
 

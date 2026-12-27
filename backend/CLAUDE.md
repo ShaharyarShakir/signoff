@@ -8,7 +8,8 @@ Python, `uv`, FastAPI, LangGraph. Agent logic is LangGraph only.
 - `app/shops.py`: which shop a request belongs to. `app/db.py`: the app's connection, limited to one shop, and the admin's.
 - `app/auth.py`: staff logins, sessions and the role checks. `app/staff.py`: the dashboard endpoints. Put every new one on `shop_router` or `platform_router`, which check the role, and take the shop from `StaffShop`. `app/accounts.py`: the command that creates accounts.
 - `app/library_tables.py`: creates and protects the tables of LangGraph and LlamaIndex.
-- Every new table needs a `shop_id`, a row-level security policy and a grant to `signoff_app`, in its migration. Add it to `TABLES` in `tests/test_isolation.py`. Queries also filter by shop. The exceptions are `users` and `login_sessions`: the app has no rights on them, only on the functions of migration `0003`.
+- Every new table needs a `shop_id`, a row-level security policy and a grant to `signoff_app`, in its migration. Add it to `TABLES` in `tests/test_isolation.py`. Queries also filter by shop. The exceptions are `users` and `login_sessions`: the app has no rights on them, only on the functions of migration `0003`. The app finds the shop of a site key with `shop_of_site_key` (migration `0004`).
+- `app/documents.py` and `app/widget.py`: empty until steps 3 and 4 of version 2.
 - `app/tracing.py`: optional Langfuse tracing, and what it hides before sending.
 - `app/models.py`: our tables. `migrations/`: Alembic migrations for them.
 - `app/schemas.py`: the API contract, with the stream and error rules.
