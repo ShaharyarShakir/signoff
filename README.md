@@ -94,14 +94,14 @@ A shop adds the chat to its site with one script tag, with its public site key:
 **Two demo sites** run on your computer, on http://localhost:8001 and http://localhost:8002. Use a development database: the demo gives both shops a new secret. First set up the database and start `pnpm dev`, as below. Then, in `backend/`, make a key and add it to `backend/.env` as `SHOP_SECRETS_KEY`:
 
 ```sh
-uv run --with cryptography python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
 
 Start the API, and in a second terminal the demo sites:
 
 ```sh
-uv run --env-file .env --with cryptography --with pyjwt uvicorn app.main:app
-uv run --env-file .env --with cryptography --with pyjwt python ../demo/serve.py
+uv run --env-file .env uvicorn app.main:app
+uv run --env-file .env python ../demo/serve.py
 ```
 
 ## Tech stack
@@ -157,6 +157,14 @@ To try the staff endpoints, create an account. It asks for a password:
 ```sh
 uv run --env-file .env python -m app.accounts you@example.com --shop kettle-and-co
 ```
+
+A shop's staff can also upload PDF, DOCX and MD files of up to 5 MB, with `POST /shop/documents` (there is no page for it yet). The server only stores the file. This command reads the waiting files and stops:
+
+```sh
+uv run --env-file .env --group ingest python -m app.worker
+```
+
+A document is then `ready`, and the search of its shop finds it. A file that cannot be read is `failed`. If a service is down, it stays `pending` until the next run.
 
 **4. Start the API** on http://localhost:8000.
 
@@ -233,8 +241,8 @@ It takes about two minutes. Add `-v` to see every reply.
 | Tracing with Langfuse | Done |
 | Version 2: separate data per shop | Done |
 | Version 2: staff logins and roles | Done |
-| Version 2: document uploads | Next. Database tables in review |
-| Version 2: chat widget | Built. Not deployed yet |
+| Version 2: document uploads | Done in the backend. The page comes later |
+| Version 2: chat widget | Done in the backend. The settings page comes later |
 
 ## Known limits
 

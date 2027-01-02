@@ -3,7 +3,7 @@
 Each is its own origin, like two real shops. Each server also plays the part of the
 shop's own server: it signs a token for its one demo customer.
 
-    cd backend && uv run --env-file .env --with cryptography --with pyjwt python ../demo/serve.py
+    cd backend && uv run --env-file .env python ../demo/serve.py
 
 This writes to the database of DATABASE_URL: it gives both demo shops a new secret and
 allows these two sites. Never point it at the live database. The API must run with the

@@ -27,7 +27,12 @@ logger = logging.getLogger(__name__)
 
 EMBED_MODEL = "@cf/baai/bge-small-en-v1.5"
 EMBED_DIM = 384
+EMBED_BATCH = 50  # Cloudflare takes up to 100 texts in one request
 EMBED_URL = "https://api.cloudflare.com/client/v4/accounts/{}/ai/run/{}"
+
+
+class EmbeddingsUnavailable(RuntimeError):
+    """Cloudflare cannot answer right now, or refuses our account. The text is fine."""
 
 
 @lru_cache
@@ -39,6 +44,13 @@ def embedding_client() -> httpx2.Client:
 
 def embed(texts: list[str]) -> list[list[float]]:
     """Turn each text into a vector, with Cloudflare Workers AI."""
+    vectors = []
+    for start in range(0, len(texts), EMBED_BATCH):
+        vectors += _embed_batch(texts[start : start + EMBED_BATCH])
+    return vectors
+
+
+def _embed_batch(texts: list[str]) -> list[list[float]]:
     response = embedding_client().post(
         EMBED_URL.format(cloudflare_setting("CLOUDFLARE_ACCOUNT_ID"), EMBED_MODEL),
         # "cls" is how this model was trained. Cloudflare's default is "mean", and
@@ -50,6 +62,10 @@ def embed(texts: list[str]) -> list[list[float]]:
         # id, and LangGraph saves the message in the database.
         message = f"Cloudflare embeddings failed with status {response.status_code}"
         logger.error(message)
+        status = response.status_code
+        # Any other status, such as 400, is about what we sent.
+        if status in (401, 403, 408, 429) or status >= 500:
+            raise EmbeddingsUnavailable(message)
         raise RuntimeError(message)
     return response.json()["result"]["data"]
 

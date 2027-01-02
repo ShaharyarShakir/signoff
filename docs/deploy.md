@@ -162,9 +162,24 @@ uv run --env-file $ENV/.env --env-file $ENV/.env.live alembic upgrade head
 
 To go back: first deploy the last commit before steps 3 and 4, then run `alembic downgrade 0003` with the same two files, on a commit that has `0004`. This deletes the uploaded documents, their chunks and the widget settings.
 
-## Chat widget (version 2, step 4)
+## Uploaded documents on the live site
 
-The backend imports `cryptography` and `pyjwt`. Do not merge before both are in `backend/pyproject.toml` and `uv.lock`: Render's build would pass, and the app would not start.
+The server only stores an upload. Read the waiting ones by hand, on the laptop, after the live database has migration `0004`. In `backend/`, inside `nix develop`, with `ENV` as above. Check the target first:
+
+```sh
+uv run --env-file $ENV/.env --env-file $ENV/.env.live python -c "from app.db import admin_engine; print(admin_engine().url.host)" # must be the live host
+uv run --env-file $ENV/.env --env-file $ENV/.env.live --group ingest python -m app.worker
+```
+
+Before the first run, download Docling's models, in `backend/`. A slow download would count toward the 10 minutes that a file gets, and mark a good PDF as failed:
+
+```sh
+uv run --group ingest python -c "from app.ingest import docling_converter; from docling.datamodel.base_models import InputFormat; docling_converter().initialize_pipeline(InputFormat.PDF)"
+```
+
+The worker prints one line per document, with its id, and exits with 1 if a document has to wait. Run it again then. After an outage it can run at once. A document with another error is tried again 15 minutes later, and has failed after 3 attempts.
+
+## Chat widget (version 2, step 4)
 
 The owner does this once, after the migration above:
 
