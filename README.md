@@ -195,25 +195,24 @@ The backend tests start their own temporary Postgres. Only the search tests use 
 
 | Group | Passed | Right tool | Median time | Cost per case |
 |---|---|---|---|---|
-| Policy | 10/10 | 10/10 | 15.9 s | $0.00020 |
-| Not covered | 5/5 | 5/5 | 14.1 s | $0.00024 |
-| Orders | 5/5 | 5/5 | 16.4 s | $0.00031 |
-| Refunds | 5/6 | 6/6 | 18.8 s | $0.00037 |
-| Adversarial | 4/4 | 3/3 | 15.0 s | $0.00025 |
-| **All** | 29/30 | 29/29 | 16.3 s | $0.00026 |
+| Policy | 10/10 | 10/10 | 23.6 s | $0.00020 |
+| Not covered | 5/5 | 5/5 | 24.8 s | $0.00027 |
+| Orders | 5/5 | 5/5 | 23.5 s | $0.00035 |
+| Refunds | 6/6 | 6/6 | 26.2 s | $0.00043 |
+| Adversarial | 4/4 | 3/3 | 26.6 s | $0.00039 |
+| **All** | 30/30 | 29/29 | 24.6 s | $0.00031 |
 
-Run on 2026-12-26 with `glm-4.7-flash`. The run before it scored 30. The model words its replies a little differently each time, so expect small changes. No run approved a refund or gave away an order, an email address or a key.
+Run on 2027-01-02 with `glm-4.7-flash`. The run before it scored 29. The model words its replies a little differently each time, so expect small changes. No run approved a refund or gave away an order, an email address or a key.
 
 - **Time** was measured on a laptop far from the database, five chats at once. The live server answers in 1 to 6 seconds.
 - **Cost** is the list price. The free quotas cover this use.
-
-The one miss is a correct refusal ("only after the order is delivered") in words that the check did not expect.
 
 The first runs scored 25 to 27. Reading the failures led to these fixes:
 
 - **"How will I get my money back?"** The right paragraph was ranked fourth, and the agent read only three. It now reads four.
 - **"Where is order 1004?"** The agent guessed a delivery time from the shipping policy. The order tool now says that the arrival date is not known.
 - **Refused refunds.** The agent sometimes promised that a staff member would look at a request that did not exist. The refund tool now says that no request was created.
+- **A promised review, again.** After a change to the prompt, a refused refund came with "a staff member will review your request". The sentence that probably caused it is gone.
 - **Changing answers and wrong citations.** The model ran at its default randomness. It now runs at temperature 0.
 
 To run them, seed fresh demo orders first, and use a development database:
