@@ -34,6 +34,19 @@ def request_refund(
     return refunds.request_refund(shop_id, UUID(session_id), order_id, email, reason)
 
 
+@tool("lookup_order")
+def lookup_own_order(order_id: OrderId, config: RunnableConfig) -> str:
+    """Get the item, price, delivery status and refund options of one of the customer's
+    orders."""
+    shop_id, _ = split_thread(config["configurable"]["thread_id"])
+    # From the verified token of this request, never from the model.
+    customer = config["configurable"]["customer"]
+    return refunds.describe_order(shop_id, order_id, customer, signed_in=True)
+
+
 # LangChain passes config in and hides it from the model, so the model cannot choose
 # another shop or another customer's session.
-TOOLS = [lookup_order, request_refund]
+TOOLS = [lookup_order, request_refund]  # the public demo
+# A signed-in customer of a widget. No refunds until step 5: until then the visitor who
+# asks for one could approve it too.
+CUSTOMER_TOOLS = [lookup_own_order]

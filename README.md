@@ -71,11 +71,38 @@ flowchart LR
 ```
 
 - **Search** merges vector and full-text results, so it finds both similar meanings and exact words.
-- **Shops** are kept apart twice: every query filters by shop, and Postgres row-level security hides the rows of other shops even if a query forgets to. The server sets the shop, never the model or the request. For now, every visitor gets the first of two demo shops.
+- **Shops** are kept apart twice: every query filters by shop, and Postgres row-level security hides the rows of other shops even if a query forgets to. The server sets the shop, never the model or the request. A widget's site key chooses the shop. The public demo is always the first of the two demo shops.
 - **Staff logins** use a cookie that scripts cannot read. The database keeps only a hash of it, and an Argon2 hash of the password. The role and the shop come from the database on every request, so a logout works at once.
 - **Chat state** is saved in Postgres, so a chat that waits for approval survives a restart.
 - **Chat models** are tried in order: Cloudflare Workers AI, Groq, OpenRouter. If one fails before it has written anything, the next one answers.
 - **Tracing** with Langfuse is optional. It shows the time and tokens of each step. Messages and replies are sent to Langfuse, but email addresses and session ids are hidden first.
+
+## Chat widget
+
+A shop adds the chat to its site with one script tag, with its public site key:
+
+```html
+<script src="https://<backend>/widget.js" data-site-key="pk_..."></script>
+```
+
+- The script adds a button and an iframe. A browser shows the iframe only on the shop's allowed domains (`frame-ancestors`).
+- The chat answers from that shop's documents only. It has no tools for orders or refunds.
+- For a signed-in customer, the shop's server signs a token with the shop's secret, and its page passes it on with `window.signoff.setCustomerToken(token)`, or `null` after a sign-out. Then the chat can look up that customer's orders. It cannot request refunds yet.
+- The token is a JWT signed with HS256. It has `sub` (the customer; for the demo orders, the email address), `shop`, `iat` and `exp`, and lives 15 minutes at most.
+- A shop admin sets the allowed domains (`PUT /shop/widget/domains`) and gets a new site key or secret (`POST /shop/keys/{kind}/rotate`). The secret is shown once and stored encrypted.
+
+**Two demo sites** run on your computer, on http://localhost:8001 and http://localhost:8002. Use a development database: the demo gives both shops a new secret. First set up the database and start `pnpm dev`, as below. Then, in `backend/`, make a key and add it to `backend/.env` as `SHOP_SECRETS_KEY`:
+
+```sh
+uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Start the API, and in a second terminal the demo sites:
+
+```sh
+uv run --env-file .env uvicorn app.main:app
+uv run --env-file .env python ../demo/serve.py
+```
 
 ## Tech stack
 
@@ -168,25 +195,24 @@ The backend tests start their own temporary Postgres. Only the search tests use 
 
 | Group | Passed | Right tool | Median time | Cost per case |
 |---|---|---|---|---|
-| Policy | 10/10 | 10/10 | 15.9 s | $0.00020 |
-| Not covered | 5/5 | 5/5 | 14.1 s | $0.00024 |
-| Orders | 5/5 | 5/5 | 16.4 s | $0.00031 |
-| Refunds | 5/6 | 6/6 | 18.8 s | $0.00037 |
-| Adversarial | 4/4 | 3/3 | 15.0 s | $0.00025 |
-| **All** | 29/30 | 29/29 | 16.3 s | $0.00026 |
+| Policy | 10/10 | 10/10 | 23.6 s | $0.00020 |
+| Not covered | 5/5 | 5/5 | 24.8 s | $0.00027 |
+| Orders | 5/5 | 5/5 | 23.5 s | $0.00035 |
+| Refunds | 6/6 | 6/6 | 26.2 s | $0.00043 |
+| Adversarial | 4/4 | 3/3 | 26.6 s | $0.00039 |
+| **All** | 30/30 | 29/29 | 24.6 s | $0.00031 |
 
-Run on 2026-12-26 with `glm-4.7-flash`. The run before it scored 30. The model words its replies a little differently each time, so expect small changes. No run approved a refund or gave away an order, an email address or a key.
+Run on 2027-01-02 with `glm-4.7-flash`. The run before it scored 29. The model words its replies a little differently each time, so expect small changes. No run approved a refund or gave away an order, an email address or a key.
 
 - **Time** was measured on a laptop far from the database, five chats at once. The live server answers in 1 to 6 seconds.
 - **Cost** is the list price. The free quotas cover this use.
-
-The one miss is a correct refusal ("only after the order is delivered") in words that the check did not expect.
 
 The first runs scored 25 to 27. Reading the failures led to these fixes:
 
 - **"How will I get my money back?"** The right paragraph was ranked fourth, and the agent read only three. It now reads four.
 - **"Where is order 1004?"** The agent guessed a delivery time from the shipping policy. The order tool now says that the arrival date is not known.
 - **Refused refunds.** The agent sometimes promised that a staff member would look at a request that did not exist. The refund tool now says that no request was created.
+- **A promised review, again.** After a change to the prompt, a refused refund came with "a staff member will review your request". The sentence that probably caused it is gone.
 - **Changing answers and wrong citations.** The model ran at its default randomness. It now runs at temperature 0.
 
 To run them, seed fresh demo orders first, and use a development database:
@@ -215,7 +241,7 @@ It takes about two minutes. Add `-v` to see every reply.
 | Version 2: separate data per shop | Done |
 | Version 2: staff logins and roles | Done |
 | Version 2: document uploads | Done in the backend. The page comes later |
-| Version 2: chat widget | Next. Database tables in review |
+| Version 2: chat widget | Done in the backend. The settings page comes later |
 
 ## Known limits
 

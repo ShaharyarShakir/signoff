@@ -22,6 +22,8 @@ RETURN_DAYS = 30
 NO_MATCH = "No order matches that order number and email together."
 # Said outright, because models like to promise that somebody will look at it.
 NO_REQUEST = "No refund request was created. "
+# For a signed-in customer. The same for another customer's order and for none.
+NOT_THEIRS = "This customer has no order with that number."
 
 
 @dataclass
@@ -74,19 +76,29 @@ def _public(request: RefundRequest, order: Order) -> RefundRequestOut:
     )
 
 
-def describe_order(shop_id: str, order_id: int, email: str) -> str:
+def describe_order(
+    shop_id: str, order_id: int, email: str, *, signed_in: bool = False
+) -> str:
+    """The order with this number and email. For a signed-in customer of a demo shop,
+    the email is their customer id: the demo orders have no other. Such a chat cannot
+    request refunds, so it must not say that one can be requested."""
     with shop_session(shop_id) as session:
         order = _find_order(session, shop_id, order_id, email)
         if order is None:
-            return NO_MATCH
+            return NOT_THEIRS if signed_in else NO_MATCH
         delivered = f", delivered on {order.delivered_on}" if order.delivered_on else ""
         if order.status == "shipped":
             delivered = ", not delivered yet. The arrival date and shipping method are not known"
         problem = refund_problem(order, _today(session))
+        allowed = (
+            "the rules allow it, but it cannot be requested in this chat."
+            if signed_in
+            else "can be requested."
+        )
         return (
             f"Order {order.id}: {order.item}, {dollars(order.total_cents)}. "
             f"Status: {order.status}{delivered}. "
-            f"Refund: {problem or 'can be requested.'}"
+            f"Refund: {problem or allowed}"
         )
 
 

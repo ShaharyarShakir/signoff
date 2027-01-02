@@ -11,7 +11,6 @@ Python, `uv`, FastAPI, LangGraph. Agent logic is LangGraph only.
 - Every new table needs a `shop_id`, a row-level security policy and a grant to `signoff_app`, in its migration. Add it to `TABLES` in `tests/test_isolation.py`. Queries also filter by shop. The exceptions are `users` and `login_sessions`: the app has no rights on them, only on the functions of migration `0003`. The app finds the shop of a site key with `shop_of_site_key` (migration `0004`).
 - `app/documents.py`: upload, list and delete of a shop's documents. An upload is only stored, as `pending`.
 - `app/worker.py`: the queue. It parses uploads in a separate process, with `app/ingest.py`, and stores their chunks. Laptop only.
-- `app/widget.py`: empty until step 4 of version 2.
 - `app/tracing.py`: optional Langfuse tracing, and what it hides before sending.
 - `app/models.py`: our tables. `migrations/`: Alembic migrations for them.
 - `app/schemas.py`: the API contract, with the stream and error rules.
@@ -20,6 +19,13 @@ Python, `uv`, FastAPI, LangGraph. Agent logic is LangGraph only.
 - `docs_seed/`: source PDF and DOCX files. Facts in `docs/shop-facts.md`.
 - Commit `uv.lock`.
 - Read `docs/behaviour.md` before changing tools or the graph, and `docs/retrieval.md` before changing ingestion.
+
+## Chat widget
+
+- `app/widget.py`: `/widget.js`, the iframe's page `/widget`, and the shop's widget settings. `app/static/`: the script and the page. The chat in the page is `frontend/src/widget.tsx`.
+- `app/customers.py`: verifies customer tokens, and encrypts the shops' secrets with `SHOP_SECRETS_KEY`. Never log a token or a secret.
+- A chat has a mode (`app/agent.py`): `demo` (no site key), `anonymous` or `customer`. It decides the tools and the order rules in the prompt. The graph is cached per shop and mode, and a tool outside the mode never runs. The customer comes from the token only.
+- `../demo/serve.py`: two demo shop sites (see the README).
 
 ## Commands
 

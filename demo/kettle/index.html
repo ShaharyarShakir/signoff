@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kettle &amp; Co (demo shop)</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 0; background: #f7f7f5; color: #1a1a18; }
+      header { background: #2b2b28; color: #fff; padding: 20px 24px; font-size: 24px; }
+      main { max-width: 640px; padding: 24px; line-height: 1.6; }
+      button { font: inherit; padding: 8px 16px; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <header>Kettle &amp; Co</header>
+    <main>
+      <h1>Things for the kitchen</h1>
+      <p>A fictional shop with the signoff chat widget. The button is at the bottom right.</p>
+      <p id="who" role="status">You are not signed in.</p>
+      <button type="button" id="sign-in">Sign in as $customer</button>
+      <button type="button" id="sign-out" hidden>Sign out</button>
+    </main>
+
+    <script src="$backend/widget.js" data-site-key="$site_key"></script>
+    <script>
+      let renewal
+
+      async function signIn() {
+        const { token } = await (await fetch('/token')).json()
+        window.signoff.setCustomerToken(token)
+      }
+
+      function show(signedIn) {
+        document.getElementById('who').textContent = signedIn
+          ? 'Signed in as $customer.'
+          : 'You are not signed in.'
+        document.getElementById('sign-in').hidden = signedIn
+        document.getElementById('sign-out').hidden = !signedIn
+      }
+
+      document.getElementById('sign-in').onclick = async () => {
+        await signIn()
+        // A token lives ten minutes here, so pass a new one before it ends.
+        renewal = setInterval(signIn, 5 * 60 * 1000)
+        show(true)
+      }
+
+      document.getElementById('sign-out').onclick = () => {
+        clearInterval(renewal)
+        window.signoff.setCustomerToken(null)
+        show(false)
+      }
+    </script>
+  </body>
+</html>

@@ -2,15 +2,30 @@ import { useEffect, useRef } from 'react'
 import { Reply } from './Reply'
 import type { Conversation } from './useConversation'
 
-const suggestions = [
+const demoSuggestions = [
   'What is your return policy?',
   'Where is order 1004? My email is dee@example.com',
   'Refund order 1001, email ana@example.com. I changed my mind.',
 ]
 
-type Props = { chat: Conversation; open: boolean; onClose: () => void }
+type Props = {
+  chat: Conversation
+  open: boolean
+  onClose: () => void
+  // The defaults are those of the demo page.
+  shopName?: string
+  greeting?: string
+  suggestions?: string[]
+}
 
-export function ChatWidget({ chat, open, onClose }: Props) {
+export function ChatWidget({
+  chat,
+  open,
+  onClose,
+  shopName = 'Kettle & Co',
+  greeting = 'Hi! How can I help? Ask me about shipping, returns or an order.',
+  suggestions = demoSuggestions,
+}: Props) {
   const { messages, draft, setDraft, refund, awaitingDecision, busy, error, send } = chat
   const logRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -32,7 +47,7 @@ export function ChatWidget({ chat, open, onClose }: Props) {
       <header className="flex items-center justify-between bg-brand py-2 pr-2 pl-4 text-white">
         <div>
           <h2 id="chat-title" className="font-semibold">
-            Kettle &amp; Co support
+            {shopName} support
           </h2>
           <p className="text-sm text-line">AI assistant</p>
         </div>
@@ -50,7 +65,7 @@ export function ChatWidget({ chat, open, onClose }: Props) {
         {messages.length === 0 && (
           <>
             <p className="w-fit max-w-[85%] rounded-2xl rounded-bl-sm bg-tint px-3 py-2">
-              Hi! How can I help? Ask me about shipping, returns or an order.
+              {greeting}
             </p>
             <ul aria-label="Suggestions" className="mt-4 flex flex-col items-end gap-2">
               {suggestions.map((suggestion) => (

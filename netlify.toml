@@ -8,6 +8,32 @@
   # Node 24 still has Corepack, which installs the pnpm version in package.json.
   NODE_VERSION = "24"
 
+# The chat of the widget runs on the backend's address, and loads its script and fonts
+# from here. A browser allows that only with this header. The files are public.
+[[headers]]
+  for = "/widget-app.js"
+  [headers.values]
+    Access-Control-Allow-Origin = "*"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Access-Control-Allow-Origin = "*"
+
+# The next rule would also show the widget's page and script on this address, which
+# belongs to the staff pages. So block them first: the first matching rule wins.
+[[redirects]]
+  from = "/api/widget"
+  to = "/404"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/api/widget.js"
+  to = "/404"
+  status = 404
+  force = true
+
 # Staff pages call the backend through this address, so that its login cookie belongs to
 # the site itself. Browsers may block a cookie from another domain. Netlify stops waiting
 # after 26 seconds, so the chat calls the backend directly.

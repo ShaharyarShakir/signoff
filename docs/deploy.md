@@ -179,6 +179,29 @@ uv run --group ingest python -c "from app.ingest import docling_converter; from 
 
 The worker prints one line per document, with its id, and exits with 1 if a document has to wait. Run it again then. After an outage it can run at once. A document with another error is tried again 15 minutes later, and has failed after 3 attempts.
 
+## Chat widget (version 2, step 4)
+
+The owner does this once, after the migration above:
+
+1. Make a key that encrypts the shops' secrets, inside `nix develop`, in `backend/`:
+
+   ```sh
+   uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+   ```
+
+2. On Render, under Environment, add it as `SHOP_SECRETS_KEY`. Keep a copy: with another key, every shop needs a new secret. Render sets `RENDER_EXTERNAL_URL` by itself. Sites must load `widget.js` from that address: the chat refuses other origins.
+3. To check after the deploys, with Kettle's site key from `GET /shop/widget`:
+
+| Check | Request | Pass |
+|---|---|---|
+| Script | `GET <backend>/widget.js` | 200, JavaScript |
+| Page | `GET <backend>/widget?site_key=...` | 200, and `frame-ancestors` lists exactly the shop's domains |
+| Netlify blocks the page | `GET https://signoff-demo.netlify.app/api/widget?site_key=...` and `/api/widget.js` | 404 |
+| Script of the chat | `GET https://signoff-demo.netlify.app/widget-app.js` | 200, with `Access-Control-Allow-Origin: *` |
+| Demo page | One question on the public demo | An answer, as before |
+
+A shop without a secret has no signed-in customers. Its admin makes one with `POST /shop/keys/customer_token/rotate`, after a login, and puts it on the shop's server. It is shown only once.
+
 ## Reset the demo orders
 
 Run by hand after someone refunds order 1001, in `backend/`, inside `nix develop`. It deletes all orders and refund requests, then adds the demo orders again. Check the target first, with the two host commands above.

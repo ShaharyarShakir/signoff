@@ -378,7 +378,7 @@ def test_the_parser_limits_its_memory_first(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize(
     ("file_name", "heading"),
-    [("warranty.docx", "Electric items"), ("shipping.pdf", "Kettle & Co: Shipping")],
+    [("warranty.docx", "Electric items"), ("shipping.pdf", "Shipping methods and prices")],
 )
 def test_the_real_parser_reads_a_seed_document(file_name, heading):
     """With the real process, limits and environment. Needs the group "ingest"."""

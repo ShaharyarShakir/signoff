@@ -29,6 +29,10 @@ services:
       # The signoff_app role, not the owner of the tables. See docs/deploy.md.
       - key: DATABASE_URL
         sync: false
+      # Encrypts the shops' secrets, which sign customer tokens. Without it the app
+      # runs, but no customer can sign in to a widget. See docs/deploy.md.
+      - key: SHOP_SECRETS_KEY
+        sync: false
       - key: CLOUDFLARE_ACCOUNT_ID
         sync: false
       - key: CLOUDFLARE_API_TOKEN
